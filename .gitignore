@@ -233,3 +233,6 @@ frontend/.env.local
 
 # macOS
 .DS_Store
+
+#supabase 
+supabase/.temp/ and supabase/.branches/

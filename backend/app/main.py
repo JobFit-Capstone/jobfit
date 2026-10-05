@@ -1,6 +1,7 @@
-from app.api import resumes
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.resumes.router import router as resumes_router
 
 app = FastAPI(
     title="JobFit API",
@@ -15,7 +16,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(resumes.router)
+app.include_router(resumes_router)
 
 
 @app.get("/")

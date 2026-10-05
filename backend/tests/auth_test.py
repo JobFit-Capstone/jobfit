@@ -14,10 +14,10 @@ def test_me_without_token_rejected(client):
 def test_me_with_valid_token(client, make_token):
     r = client.get("/api/auth/me", headers=auth(make_token()))
     assert r.status_code == 200
-    assert r.json() == {
-        "id": "123e4567-e89b-12d3-a456-426614174000",
-        "email": "bryan@example.com",
-    }
+    body = r.json()
+    assert body["id"] == "123e4567-e89b-12d3-a456-426614174000"
+    assert body["email"] == "bryan@example.com"
+    assert body["role"] == "authenticated"
 
 
 def test_me_with_expired_token(client, make_token):
@@ -39,4 +39,9 @@ def test_me_with_wrong_issuer(client, make_token):
 
 def test_me_with_garbage_token(client):
     r = client.get("/api/auth/me", headers=auth("not-a-jwt"))
+    assert r.status_code == 401
+
+
+def test_me_with_invalid_sub(client, make_token):
+    r = client.get("/api/auth/me", headers=auth(make_token(sub="not-a-uuid")))
     assert r.status_code == 401

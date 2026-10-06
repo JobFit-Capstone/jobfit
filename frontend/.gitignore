@@ -28,3 +28,6 @@ dist-ssr
 .env.*
 !.env.example
 .vite/
+
+# Root .gitignore ignores Python lib/ dirs; keep ours
+!src/lib/

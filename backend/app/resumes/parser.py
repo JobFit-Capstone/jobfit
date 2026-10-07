@@ -1,0 +1,56 @@
+import re
+from dataclasses import dataclass
+
+import pymupdf
+
+MAX_PAGES = 10
+
+
+class PDFParseError(Exception):
+    """The file could not be read as a PDF."""
+
+
+class EncryptedPDFError(PDFParseError):
+    """The PDF is protected."""
+
+
+class NoTextFoundError(PDFParseError):
+    """No extraction text, e.g. a scanned or image-only PDF."""
+
+
+@dataclass
+class ParsedResume:
+    text: str
+    pages: list[str]
+    page_count: int
+    word_count: int
+
+
+def _clean(text: str) -> str:
+    text = text.replace("u00a0", " ")
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+
+def extract_text(pdf_bytes: bytes) -> ParsedResume:
+    try:
+        doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    except Exception as exc:
+        raise PDFParseError("Could not open file as a PDF") from exc
+
+    with doc:
+        if doc.needs_pass:
+            raise EncryptedPDFError("PDF is protected.")
+        if doc.page_count > MAX_PAGES:
+            raise PDFParseError(f"PDF has more than {MAX_PAGES} pages.")
+        pages = [_clean(page.get_text("text", sort=True)) for page in doc]
+        page_count = doc.page_count
+
+    text = "\n\n".join(p for p in pages if p)
+    if not text:
+        raise NoTextFoundError("No extractable text found (scanned PDF?).")
+
+    return ParsedResume(
+        text=text, pages=pages, page_count=page_count, word_count=len(text.split())
+    )

@@ -1,17 +1,33 @@
+from app.resumes import parser, service
+from app.resumes.schemas import ResumeUploadResponse
 from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/api/resumes", tags=["resumes"])
 
 
-@router.post("/upload")
+@router.post("/upload", response_model=ResumeUploadResponse)
 async def upload_resume(file: UploadFile = File(...)):
     if file.content_type != "application/pdf":
         raise HTTPException(status_code=400, detail="Only PDF files are accepted.")
 
     contents = await file.read()
 
-    return {
-        "message": "Resume uploaded successfully",
-        "filename": file.filename,
-        "size": len(contents),
-    }
+    try:
+        # PyMuPDF is synchronous and CPU-bound, so run it off the event loop
+        result = await run_in_threadpool(service.process_resume, contents)
+    except service.InvalidUploadError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+    except parser.PDFParseError as exc:
+        # covers encrypted, empty/scanned, too-long and corrupt PDFs
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    return ResumeUploadResponse(
+        filename=file.filename,
+        page_count=result.page_count,
+        word_count=result.word_count,
+        sections_detected=[name for name, lines in result.sections.items() if lines],
+        skills=result.skills,
+        projects=result.projects,
+        text=result.text,
+    )

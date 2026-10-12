@@ -108,7 +108,7 @@ create table embeddings(
   resume_id    uuid references resumes(id) on delete cascade,
   job_id    uuid references jobs(id) on delete cascade,
   model    text not null,
-  embedding    extensions.vector(768) not null,
+  embedding    extensions.vector(1024) not null,
   created_at    timestamptz not null default now(),
   check  (num_nonnulls(resume_id, job_id) =1)
 );

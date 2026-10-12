@@ -17,7 +17,7 @@ def test_pdf_to_structured_resume(sample_pdf):
 
     projects = parse_projects(sections["projects"])
     assert len(projects) == 2
-    assert projects[0]["bullets"]
+    assert projects[0].bullets
 
 
 def test_blank_pdf_raises(make_pdf):

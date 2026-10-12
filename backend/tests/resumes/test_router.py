@@ -21,9 +21,10 @@ def test_upload_returns_structured_resume(sample_pdf):
     assert res.status_code == 200
     body = res.json()
     assert body["filename"] == "resume.pdf"
-    assert {"education", "skills", "projects"} <= set(body["sections_detected"])
-    assert "Python" in body["skills"]["Languages"]
-    assert len(body["projects"]) == 2
+    parsed_resume = body["parsed_resume"]
+    assert {"education", "skills", "projects"} <= set(parsed_resume["sections"])
+    assert "Python" in parsed_resume["skills"]["Languages"]
+    assert len(parsed_resume["projects"]) == 2
 
 
 def test_non_pdf_content_type_rejected():

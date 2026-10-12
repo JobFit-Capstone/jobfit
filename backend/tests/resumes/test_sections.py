@@ -52,13 +52,13 @@ def test_parse_projects(sample_text):
     assert len(projects) == 2
 
     jobfit, movies = projects
-    assert jobfit["title"].startswith("JobFit")
-    assert jobfit["stack_raw"] == "React.js, Python, PostgreSQL"
-    assert jobfit["date"] == "2026"  # trailing date on the title line
-    assert len(jobfit["bullets"]) == 2
+    assert jobfit.title.startswith("JobFit")
+    assert jobfit.stack_raw == "React.js, Python, PostgreSQL"
+    assert jobfit.date == "2026"  # trailing date on the title line
+    assert len(jobfit.bullets) == 2
 
-    assert movies["date"] == "May 2026"  # date on its own line
-    assert len(movies["bullets"]) == 1
-    assert movies["bullets"][0].endswith(
+    assert movies.date == "May 2026"  # date on its own line
+    assert len(movies.bullets) == 1
+    assert movies.bullets[0].endswith(
         "protected CRUD routes."
     )  # wrapped bullet joined

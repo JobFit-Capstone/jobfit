@@ -1,5 +1,7 @@
 import re
 
+from app.resumes.schemas import ProjectEntry
+
 # canonical section name -> headings that map to it
 SECTION_ALIASES = {
     "summary": {"summary", "professional summary", "profile", "objective"},
@@ -35,7 +37,7 @@ _TRAILING_DATE = re.compile(rf"\s+({DATE_RE})$", re.I)
 
 
 def _normalize(line: str) -> str:
-    # drops spaces/punctuation so small-caps artifacts ("T ECHNICAL S KILLS") still match
+    # drops spaces/punctuation so small-caps artifacts ("TECHNICAL SKILLS") still match
     return re.sub(r"[^a-z&]", "", line.lower())
 
 
@@ -99,29 +101,26 @@ def parse_skills(lines: list[str]) -> dict[str, list[str]]:
     return result
 
 
-def parse_projects(lines: list[str]) -> list[dict]:
+def parse_projects(lines: list[str]) -> list[ProjectEntry]:
     """Each project: {title, stack_raw, date, bullets}."""
-    projects: list[dict] = []
-    current = None
+    projects: list[ProjectEntry] = []
+    current: ProjectEntry | None = None
     for line in lines:
         if line.startswith(BULLETS):
             if current:
-                current["bullets"].append(line.lstrip(_BULLET_CHARS).strip())
+                current.bullets.append(line.lstrip(_BULLET_CHARS).strip())
         elif " | " in line:
             date = None
             m = _TRAILING_DATE.search(line)
             if m:
                 date, line = m.group(1), line[: m.start()]
             title, _, stack = line.partition(" | ")
-            current = {
-                "title": title.strip(),
-                "stack_raw": stack.strip(),
-                "date": date,
-                "bullets": [],
-            }
+            current = ProjectEntry(
+                title=title.strip(), stack_raw=stack.strip(), date=date
+            )
             projects.append(current)
         elif current and _ONLY_DATE.match(line):
-            current["date"] = line
-        elif current and current["bullets"]:  # wrapped bullet continuation
-            current["bullets"][-1] += " " + line
+            current.date = line
+        elif current and current.bullets:  # wrapped bullet continuation
+            current.bullets[-1] += " " + line
     return projects

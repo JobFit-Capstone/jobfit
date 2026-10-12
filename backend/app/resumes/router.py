@@ -1,5 +1,5 @@
 from app.resumes import parser, service
-from app.resumes.schemas import ResumeUploadResponse
+from app.resumes.schemas import ParsedResume, ResumeUploadResponse
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
@@ -26,8 +26,12 @@ async def upload_resume(file: UploadFile = File(...)):
         filename=file.filename,
         page_count=result.page_count,
         word_count=result.word_count,
-        sections_detected=[name for name, lines in result.sections.items() if lines],
-        skills=result.skills,
-        projects=result.projects,
-        text=result.text,
+        parsed_resume=ParsedResume(
+            text=result.text,
+            sections=result.sections,
+            skills=result.skills,
+            projects=result.projects,
+            education=result.education,
+            experience=result.experience,
+        ),
     )

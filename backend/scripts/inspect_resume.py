@@ -32,7 +32,8 @@ def main(path: str) -> None:
         print(json.dumps(parse_skills(sections["skills"]), indent=2), "\n")
     if "projects" in sections:
         print("=== PROJECTS ===")
-        print(json.dumps(parse_projects(sections["projects"]), indent=2))
+        projects = parse_projects(sections["projects"])
+        print(json.dumps([project.model_dump() for project in projects], indent=2))
 
 
 if __name__ == "__main__":

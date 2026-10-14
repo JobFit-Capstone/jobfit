@@ -216,3 +216,23 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# JobFit
+frontend/node_modules/
+frontend/dist/
+
+# Environment files
+.env
+backend/.env
+frontend/.env
+frontend/.env.local
+
+# IDEs
+.idea/
+.vscode/
+
+# macOS
+.DS_Store
+
+#supabase 
+supabase/.temp/ and supabase/.branches/

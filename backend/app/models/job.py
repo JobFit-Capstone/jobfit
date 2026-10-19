@@ -20,8 +20,10 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.dialects.postgresql import JSONB
 
 
 class JobSource(Base):
@@ -67,6 +69,9 @@ class Job(Base):
     title: Mapped[str] = mapped_column(Text)
     description: Mapped[str] = mapped_column(Text)  # plain text
     description_html: Mapped[str | None] = mapped_column(Text)
+    description_sections: Mapped[list[dict]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
     location: Mapped[str | None] = mapped_column(Text)
     is_remote: Mapped[bool | None] = mapped_column(Boolean)
     department: Mapped[str | None] = mapped_column(Text)

@@ -5,7 +5,9 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.libraries.jobs.schemas import JobDescriptionSection
 
 
 class JobOut(BaseModel):
@@ -26,6 +28,7 @@ class JobOut(BaseModel):
 class JobDetail(JobOut):
     description: str
     posting_url: str | None = None
+    description_sections: list[JobDescriptionSection] = Field(default_factory=list)
 
 
 class JobListOut(BaseModel):

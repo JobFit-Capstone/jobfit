@@ -24,6 +24,7 @@ _FIELD_MAP = {
     "title": "title",
     "description": "description_text",
     "description_html": "description_html",
+    "description_sections": "description_sections",
     "location": "location",
     "is_remote": "is_remote",
     "department": "department",
@@ -36,7 +37,11 @@ _FIELD_MAP = {
 
 
 def _values(nj: NormalizedJob) -> dict:
-    return {col: getattr(nj, attr) for col, attr in _FIELD_MAP.items()}
+    values = {col: getattr(nj, attr) for col, attr in _FIELD_MAP.items()}
+    values["description_sections"] = [
+        section.model_dump() for section in nj.description_sections
+    ]
+    return values
 
 
 @dataclass

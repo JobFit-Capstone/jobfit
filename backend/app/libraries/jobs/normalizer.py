@@ -5,66 +5,10 @@ Shared helpers on top, one normalize_<source>() per ATS below.
 
 from __future__ import annotations
 
-import html
-import re
 from datetime import datetime, timezone
-from html.parser import HTMLParser
 
+from .description_parser import parse_job_description
 from .schemas import NormalizedJob
-
-# ---------------------------------------------------------------- helpers
-
-_BLOCK_TAGS = {
-    "p",
-    "div",
-    "br",
-    "li",
-    "ul",
-    "ol",
-    "tr",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-}
-
-
-class _TextExtractor(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.parts: list[str] = []
-
-    def handle_starttag(self, tag, attrs):
-        if tag == "li":
-            self.parts.append("\n- ")
-        elif tag in _BLOCK_TAGS:
-            self.parts.append("\n")
-
-    def handle_endtag(self, tag):
-        if tag in _BLOCK_TAGS and tag != "br":
-            self.parts.append("\n")
-
-    def handle_data(self, data):
-        self.parts.append(data)
-
-
-def html_to_text(raw: str | None) -> str:
-    """HTML -> clean plain text. Greenhouse sends entity-escaped HTML, so
-    unescape first when there are no real tags."""
-    if not raw:
-        return ""
-    if "<" not in raw and "&lt;" in raw:
-        raw = html.unescape(raw)
-    parser = _TextExtractor()
-    parser.feed(raw)
-    parser.close()
-    text = "".join(parser.parts).replace("\xa0", " ")
-    text = re.sub(r"[ \t]+", " ", text)
-    text = re.sub(r" *\n *", "\n", text)
-    text = re.sub(r"\n{3,}", "\n\n", text)
-    return text.strip()
 
 
 def parse_iso(value: str | None) -> datetime | None:
@@ -107,8 +51,7 @@ def normalize_greenhouse(
         location=location,
         is_remote=infer_remote(location, raw["title"]),
         department=", ".join(departments) or None,
-        description_html=html.unescape(content) if content else None,
-        description_text=html_to_text(content),
+        description_html=content or None,
         apply_url=url,
         posting_url=url,
         posted_at=parse_iso(raw.get("first_published")),
@@ -126,7 +69,8 @@ def normalize_lever(raw: dict, token: str, company_name: str | None) -> Normaliz
         parts.append(
             f"<h3>{section.get('text', '')}</h3><ul>{section.get('content', '')}</ul>"
         )
-    parts.append(raw.get("additional") or "")
+    if raw.get("additional"):
+        parts.append(f"<h3>Additional Information</h3>{raw['additional']}")
     full_html = "".join(parts)
 
     workplace = (raw.get("workplaceType") or "").lower()
@@ -148,7 +92,7 @@ def normalize_lever(raw: dict, token: str, company_name: str | None) -> Normaliz
         department=cats.get("department") or cats.get("team"),
         employment_type=cats.get("commitment"),
         description_html=full_html or None,
-        description_text=html_to_text(full_html),
+        description_text="",
         apply_url=raw.get("applyUrl") or raw["hostedUrl"],
         posting_url=raw["hostedUrl"],
         posted_at=from_epoch_ms(raw.get("createdAt")),
@@ -183,7 +127,7 @@ def normalize_ashby(raw: dict, token: str, company_name: str | None) -> Normaliz
         employment_type=raw.get("employmentType"),
         salary_text=comp.get("compensationTierSummary"),
         description_html=desc_html,
-        description_text=raw.get("descriptionPlain") or html_to_text(desc_html),
+        description_text=raw.get("descriptionPlain") or "",
         apply_url=raw.get("applyUrl") or raw["jobUrl"],
         posting_url=raw.get("jobUrl"),
         posted_at=parse_iso(raw.get("publishedAt")),
@@ -200,4 +144,13 @@ NORMALIZERS = {
 def normalize(
     source: str, raw: dict, token: str, company_name: str | None
 ) -> NormalizedJob:
-    return NORMALIZERS[source](raw, token, company_name)
+    """Adapt an ATS payload, then apply the shared description parser."""
+    job = NORMALIZERS[source](raw, token, company_name)
+    raw_description = job.description_text or job.description_html
+    description_text, description_sections = parse_job_description(raw_description)
+    return job.model_copy(
+        update={
+            "description_text": description_text,
+            "description_sections": description_sections,
+        }
+    )

@@ -6,9 +6,33 @@ import hashlib
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel, Field, computed_field
 
 SourceName = Literal["greenhouse", "lever", "ashby"]
+DescriptionCategory = Literal[
+    "overview",
+    "responsibilities",
+    "qualifications",
+    "candidate_profile",
+    "required",
+    "preferred",
+    "benefits",
+    "about_company",
+    "sponsorship",
+    "funding",
+    "leadership",
+    "recent_news",
+    "company_details",
+    "other",
+]
+
+
+class JobDescriptionSection(BaseModel):
+    """A source heading, its broad category, and the text under it."""
+
+    heading: str | None = None
+    category: DescriptionCategory
+    text: str = ""
 
 
 class NormalizedJob(BaseModel):
@@ -29,6 +53,7 @@ class NormalizedJob(BaseModel):
     salary_text: str | None = None
     description_html: str | None = None
     description_text: str = ""
+    description_sections: list[JobDescriptionSection] = Field(default_factory=list)
     apply_url: str
     posting_url: str | None = None
     posted_at: datetime | None = None

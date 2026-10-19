@@ -362,6 +362,28 @@ To stop the containers:
 docker compose down
 ```
 
+### Persist ingested jobs
+
+The ingestion command saves jobs to PostgreSQL by default. For Supabase, first
+merge the branch containing `20261011000000_initial_schema.sql`, then apply
+`supabase/migrations/20261012000000_job_ingestion.sql` after it. With the
+Supabase CLI linked to your project, run `supabase db push` from the repository
+root; alternatively, run the migration SQL in the Supabase SQL Editor.
+
+Set `DATABASE_URL` to the connection string from Supabase's Database settings
+(include SSL mode as shown there), install backend requirements, then run:
+
+```bash
+cd backend
+python -m scripts.ingest_jobs --only ashby --limit 2
+```
+
+The small run is useful for checking the connection and saved rows before
+ingesting every configured company. The database connection must use a role
+that can write shared job rows despite row-level security. Keep that connection
+string on the backend only; never put it in the frontend. To export normalized
+jobs to JSONL instead, pass `--out jobs.jsonl`.
+
 ---
 
 ## Environment Variables

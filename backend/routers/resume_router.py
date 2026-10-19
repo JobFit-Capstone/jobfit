@@ -1,13 +1,25 @@
-from app.resumes import parser, service
-from app.resumes.schemas import ParsedResume, ResumeUploadResponse
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from libraries.resumes import parser
+
+from dtos.resume_dtos import (
+  ParsedResume,
+  ResumeUploadResponse
+)
+
+from services.resume_service import (
+    ResumeService,
+    resume_service
+)
+
+from fastapi import APIRouter, File, HTTPException, UploadFile, Depends
 from fastapi.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/api/resumes", tags=["resumes"])
 
-
 @router.post("/upload", response_model=ResumeUploadResponse)
-async def upload_resume(file: UploadFile = File(...)):
+async def upload_resume(
+    file: UploadFile = File(...),
+    service: ResumeService = Depends(resume_service)
+    ) -> ResumeUploadResponse:
     if file.content_type != "application/pdf":
         raise HTTPException(status_code=400, detail="Only PDF files are accepted.")
 

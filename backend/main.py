@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.resumes.router import router as resumes_router
+from routers.resume_router import router as resumes_router
 
 app = FastAPI(
     title="JobFit API",

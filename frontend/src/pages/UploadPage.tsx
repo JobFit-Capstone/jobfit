@@ -1,4 +1,6 @@
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
+import { Link } from 'react-router-dom'
+import ResumeSummary from '../components/ResumeSummary'
 import { ErrorMessage, SLOW_SERVER_MESSAGE } from '../components/StatusMessage'
 import { useSlowRequest } from '../hooks/useSlowRequest'
 import { uploadResume } from '../services/api'
@@ -90,15 +92,28 @@ export default function UploadPage() {
   if (status === 'success' && result) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-semibold">Resume uploaded</h1>
-        <p className="text-gray-600">{result.filename}</p>
-        <button
-          type="button"
-          onClick={reset}
-          className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium hover:bg-gray-100"
-        >
-          Upload a different resume
-        </button>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold">Resume analysis</h1>
+            <p className="mt-1 text-gray-600">{result.filename}</p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={reset}
+              className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium hover:bg-gray-100"
+            >
+              Upload a different resume
+            </button>
+            <Link
+              to="/analyze"
+              className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
+            >
+              Analyze against a job →
+            </Link>
+          </div>
+        </div>
+        <ResumeSummary resume={result} />
       </div>
     )
   }

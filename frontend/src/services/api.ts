@@ -1,4 +1,4 @@
-import { mockAnalysis } from '../mocks/analysis'
+import { mockAnalyses } from '../mocks/analysis'
 import { mockProfile } from '../mocks/profile'
 import { mockResume } from '../mocks/resume'
 import type { AnalysisResponse, Profile, ResumeResponse } from '../types/api'
@@ -119,9 +119,29 @@ export function getResume(id: string): Promise<ResumeResponse> {
   return request<ResumeResponse>(`/api/resumes/${id}`)
 }
 
-export function getAnalysis(id: string): Promise<AnalysisResponse> {
-  if (USE_MOCKS) return mock(mockAnalysis)
+export function createAnalysis(resumeId: string, jobDescription: string): Promise<AnalysisResponse> {
+  if (USE_MOCKS) return mock(mockAnalyses[0], 1500)
+  return request<AnalysisResponse>('/api/analyses', {
+    method: 'POST',
+    body: JSON.stringify({ resume_id: resumeId, job_description: jobDescription }),
+  })
+}
+
+export async function getAnalysis(id: string): Promise<AnalysisResponse> {
+  if (USE_MOCKS) {
+    const found = mockAnalyses.find((analysis) => analysis.id === id)
+    if (!found) {
+      await mock(null)
+      throw new ApiError(404, 'Analysis not found', null)
+    }
+    return mock(found)
+  }
   return request<AnalysisResponse>(`/api/analyses/${id}`)
+}
+
+export function getAnalyses(): Promise<AnalysisResponse[]> {
+  if (USE_MOCKS) return mock(mockAnalyses)
+  return request<AnalysisResponse[]>('/api/analyses')
 }
 
 export function getProfile(): Promise<Profile> {

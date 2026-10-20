@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import FormField from '../components/FormField'
 import { ErrorMessage, SLOW_SERVER_MESSAGE } from '../components/StatusMessage'
 import { useSlowRequest } from '../hooks/useSlowRequest'
 import { createAnalysis } from '../services/api'
@@ -8,10 +9,13 @@ import { errorMessage } from '../utils/validation'
 
 const MIN_CHARS = 100
 const MAX_CHARS = 20_000
+const MAX_TITLE_CHARS = 120
 
 export default function AnalyzePage() {
   const navigate = useNavigate()
   const [resume] = useState(loadLastResume)
+  const [jobTitle, setJobTitle] = useState('')
+  const [titleTouched, setTitleTouched] = useState(false)
   const [description, setDescription] = useState('')
   const [pending, setPending] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -37,15 +41,18 @@ export default function AnalyzePage() {
   const length = description.trim().length
   const tooShort = length < MIN_CHARS
   const tooLong = length > MAX_CHARS
-  const canSubmit = !tooShort && !tooLong && !pending
+  const title = jobTitle.trim()
+  const titleError = title ? undefined : 'Job title is required.'
+  const canSubmit = !titleError && !tooShort && !tooLong && !pending
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setTitleTouched(true)
     if (!resume || !canSubmit) return
     setPending(true)
     setSubmitError(null)
     try {
-      const analysis = await createAnalysis(resume.id, description.trim())
+      const analysis = await createAnalysis(resume.id, title, description.trim())
       navigate(`/analyses/${analysis.id}`)
     } catch (error) {
       setSubmitError(errorMessage(error, 'Analysis failed. Please try again.'))
@@ -58,7 +65,7 @@ export default function AnalyzePage() {
       <div>
         <h1 className="text-2xl font-semibold">Analyze a job</h1>
         <p className="mt-1 text-gray-600">
-          Paste a job description to see how well <span className="font-medium">{resume.filename}</span> matches it.{' '}
+          Enter the job title and paste its description to see how well <span className="font-medium">{resume.filename}</span> matches it.{' '}
           <Link to="/upload" className="text-sm underline">
             Use a different resume
           </Link>
@@ -66,7 +73,19 @@ export default function AnalyzePage() {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-3">
-        <label htmlFor="job-description" className="block text-sm font-medium text-gray-700">
+        <FormField
+          id="job-title"
+          label="Job title"
+          placeholder="e.g. Frontend Engineer at Stripe"
+          maxLength={MAX_TITLE_CHARS}
+          value={jobTitle}
+          onChange={(e) => setJobTitle(e.target.value)}
+          onBlur={() => setTitleTouched(true)}
+          disabled={pending}
+          required
+          error={titleTouched ? titleError : undefined}
+        />
+        <label htmlFor="job-description" className="block pt-2 text-sm font-medium text-gray-700">
           Job description
         </label>
         <textarea

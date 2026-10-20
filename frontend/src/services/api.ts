@@ -119,17 +119,30 @@ export function getResume(id: string): Promise<ResumeResponse> {
   return request<ResumeResponse>(`/api/resumes/${id}`)
 }
 
-export function createAnalysis(resumeId: string, jobDescription: string): Promise<AnalysisResponse> {
-  if (USE_MOCKS) return mock(mockAnalyses[0], 1500)
+// Mock mode keeps analyses created this session in memory, so new ones show up in results and history.
+const mockAnalysisStore: AnalysisResponse[] = [...mockAnalyses]
+
+export function createAnalysis(resumeId: string, jobTitle: string, jobDescription: string): Promise<AnalysisResponse> {
+  if (USE_MOCKS) {
+    const created: AnalysisResponse = {
+      ...structuredClone(mockAnalyses[0]),
+      id: crypto.randomUUID(),
+      resume_id: resumeId,
+      job_title: jobTitle,
+      created_at: new Date().toISOString(),
+    }
+    mockAnalysisStore.unshift(created)
+    return mock(created, 1500)
+  }
   return request<AnalysisResponse>('/api/analyses', {
     method: 'POST',
-    body: JSON.stringify({ resume_id: resumeId, job_description: jobDescription }),
+    body: JSON.stringify({ resume_id: resumeId, job_title: jobTitle, job_description: jobDescription }),
   })
 }
 
 export async function getAnalysis(id: string): Promise<AnalysisResponse> {
   if (USE_MOCKS) {
-    const found = mockAnalyses.find((analysis) => analysis.id === id)
+    const found = mockAnalysisStore.find((analysis) => analysis.id === id)
     if (!found) {
       await mock(null)
       throw new ApiError(404, 'Analysis not found', null)
@@ -140,7 +153,7 @@ export async function getAnalysis(id: string): Promise<AnalysisResponse> {
 }
 
 export function getAnalyses(): Promise<AnalysisResponse[]> {
-  if (USE_MOCKS) return mock(mockAnalyses)
+  if (USE_MOCKS) return mock(mockAnalysisStore)
   return request<AnalysisResponse[]>('/api/analyses')
 }
 

@@ -15,11 +15,12 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900">
       <header className="border-b border-gray-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center gap-6 px-4 py-3">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <Link to="/upload" className="text-xl font-bold tracking-tight">
             JobFit
           </Link>
-          <nav className="flex flex-1 gap-4 text-sm">
+          {/* On phones the nav drops to its own full-width row. */}
+          <nav className="order-last flex w-full gap-4 overflow-x-auto whitespace-nowrap text-sm sm:order-none sm:w-auto sm:flex-1">
             {navItems.map((item) => (
               <NavLink
                 key={item.to}
@@ -35,7 +36,7 @@ export default function Layout() {
           <button
             type="button"
             onClick={() => signOut()}
-            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-100"
+            className="ml-auto shrink-0 rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-100 sm:ml-0"
           >
             Sign out
           </button>

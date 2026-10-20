@@ -122,7 +122,7 @@ export default function UploadPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Upload your resume</h1>
-        <p className="mt-1 text-gray-600">PDF only, up to 5 MB. We read it in memory and don't store the file.</p>
+        <p className="mt-1 text-gray-600">Upload your resume as a PDF, up to 5 MB.</p>
       </div>
 
       {(status === 'idle' || status === 'selected') && (

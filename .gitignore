@@ -226,6 +226,7 @@ frontend/dist/
 backend/.env
 frontend/.env
 frontend/.env.local
+.env.example
 
 # IDEs
 .idea/
@@ -233,3 +234,8 @@ frontend/.env.local
 
 # macOS
 .DS_Store
+
+.claude/
+
+# MCP
+.mcp.json

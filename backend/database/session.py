@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import (
   async_sessionmaker
 )
 
-from models import __all__
+import models  # noqa: F401 -- registers every model with the mapper
 
 from config.settings import settings
 

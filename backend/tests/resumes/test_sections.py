@@ -1,4 +1,4 @@
-from backend.libraries.resumes.sections import (
+from libraries.resumes.sections import (
     match_heading,
     merge_bullets,
     parse_projects,

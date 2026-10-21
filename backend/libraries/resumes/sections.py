@@ -1,6 +1,6 @@
 import re
 
-from app.resumes.schemas import ProjectEntry
+from dtos.resume_dtos import ProjectEntry
 
 # canonical section name -> headings that map to it
 SECTION_ALIASES = {

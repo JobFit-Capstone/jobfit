@@ -1,12 +1,14 @@
 from uuid import UUID
+from typing import TYPE_CHECKING
 
 from sqlalchemy import text, Text, ForeignKey, Integer
 from sqlalchemy.orm import mapped_column, relationship, Mapped
 from sqlalchemy.dialects.postgresql import JSONB, UUID as pgUUID
 
-from models.resume import Resume
-
 from database.base import Base
+
+if TYPE_CHECKING:
+    from models.resume import Resume
 
 class ResumeSections(Base):
     __tablename__ = "resume_sections"

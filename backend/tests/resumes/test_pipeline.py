@@ -1,7 +1,7 @@
 import pytest
 
-from app.resumes.parser import NoTextFoundError, PDFParseError, extract_text
-from app.resumes.sections import parse_projects, parse_skills, split_sections
+from libraries.resumes.parser import NoTextFoundError, PDFParseError, extract_text
+from libraries.resumes.sections import parse_projects, parse_skills, split_sections
 
 
 def test_pdf_to_structured_resume(sample_pdf):

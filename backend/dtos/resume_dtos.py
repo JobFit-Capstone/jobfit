@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from pydantic import BaseModel, Field
 
 class ProjectEntry(BaseModel):
@@ -17,18 +19,8 @@ class ParsedResume(BaseModel):
 
 
 class ResumeUploadResponse(BaseModel):
+    resume_id: UUID
     filename: str | None
     page_count: int
     word_count: int
     parsed_resume: ParsedResume
-
-
-class ProcessedResume(BaseModel):
-    page_count: int
-    word_count: int
-    text: str
-    sections: dict[str, list[str]]
-    skills: dict[str, list[str]]
-    projects: list[ProjectEntry]
-    education: list[str]
-    experience: list[str]

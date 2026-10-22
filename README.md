@@ -366,25 +366,19 @@ docker compose down
 
 ## Environment Variables
 
-Environment files should **never be committed to GitHub**.
+Files containing real credentials should **never be committed to GitHub**. Commit only sanitized `.env.example` templates with blank or placeholder values.
 
-Each service should provide an `.env.example` file containing the variables required for local development.
+Use `.env.example` as a safe template. Copy it to `backend/.env` when running the backend from the `backend/` directory, then fill in your own values. The real `.env` file is ignored by Git and must never be committed.
 
 ### Backend
 
-Example:
+The backend requires the database connection string and Supabase Auth URLs. `VOYAGE_API_KEY` is included for the planned embedding integration; the current resume-upload branch does not call Voyage yet.
 
-```env
-DATABASE_URL=
-
-ANTHROPIC_API_KEY=
-
-# Semantic embedding provider
-VOYAGE_API_KEY=
-
-# Authentication provider
-FIREBASE_PROJECT_ID=
+```bash
+cp .env.example backend/.env
 ```
+
+Get the database connection string from the Supabase project's **Connect** panel. Set `SUPABASE_URL` to the project URL and `SUPABASE_JWKS_URL` to its Auth JWKS endpoint (`<project-url>/auth/v1/.well-known/jwks.json`). Create a Voyage API key only when working on the embedding integration.
 
 ### Frontend
 

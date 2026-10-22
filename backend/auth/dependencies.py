@@ -1,32 +1,32 @@
-from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from uuid import UUID
 
 import jwt
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient
 from jwt.exceptions import ExpiredSignatureError, PyJWKClientConnectionError, PyJWTError
 
-from uuid import UUID
-
 from config.settings import settings
 
-SUPABASE_PROJECT_URL = settings.supabase_project_url
-JWKS_URL = f"{SUPABASE_PROJECT_URL}/auth/v1/.well-known/jwks.json"
+SUPABASE_JWKS_URL = settings.supabase_jwks_url
 
 security = HTTPBearer()
 
-# Caches the key set and refetches on an unknown kid (rate limited), which picks up key rotation
-jwks_client = PyJWKClient(JWKS_URL)
+# Caches the signing keys and supports key rotation.
+jwks_client = PyJWKClient(SUPABASE_JWKS_URL)
+
 
 def _unauthorized(detail: str) -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail=detail,
-        headers={"WWW-Authenticate": "Bearer"}
+        headers={"WWW-Authenticate": "Bearer"},
     )
+
 
 # Plain def, not async: PyJWKClient fetches keys with blocking I/O, so FastAPI runs this in a threadpool
 def get_current_profile_id(
-    credentials: HTTPAuthorizationCredentials = Depends(security)
+    credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> UUID:
     token = credentials.credentials
     try:
@@ -36,12 +36,12 @@ def get_current_profile_id(
             signing_key,
             algorithms=["ES256"],
             audience="authenticated",
-            options={"require": ["exp", "aud", "sub"]}
+            options={"require": ["exp", "aud", "sub"]},
         )
     except PyJWKClientConnectionError:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Authentication is temporarily unavailable"
+            detail="Authentication is temporarily unavailable",
         )
     # Error details stay generic: the exception text describes why validation failed
     except ExpiredSignatureError:

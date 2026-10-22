@@ -5,6 +5,7 @@ from auth.dependencies import get_current_profile_id
 from dtos.resume_dtos import ResumeUploadResponse
 
 from services.resume_service import (
+    MAX_UPLOAD_BYTES,
     ResumeService,
     resume_service
 )
@@ -25,6 +26,8 @@ async def upload_resume(
             detail="Only PDF files are accepted."
         )
 
-    contents = await file.read()
+    # Read at most one byte over the limit so oversized uploads can be rejected
+    # without loading the entire file into memory. The service returns the 413.
+    contents = await file.read(MAX_UPLOAD_BYTES + 1)
 
     return await service.upload_resume(profile_id, file.filename, contents)

@@ -10,19 +10,19 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-# database.session builds an engine from settings at import time, which needs
-# real DB credentials. If it can't be imported here, stub it: these tests never
-# touch a database.
+# database.session builds engines from settings at import time. If it can't be
+# imported here, stub the synchronous dependency: these tests never touch a DB.
 try:
     import database.session  # noqa: F401
 except Exception:
     _stub = types.ModuleType("database.session")
-    _stub.get_db = lambda: None
+    _stub.get_sync_db = lambda: None
     sys.modules["database.session"] = _stub
 
-from database.session import get_db  # noqa: E402
+from database.session import get_sync_db  # noqa: E402
 from routers import job_router  # noqa: E402
 
 
@@ -30,8 +30,24 @@ from routers import job_router  # noqa: E402
 def client():
     app = FastAPI()
     app.include_router(job_router.router)
-    app.dependency_overrides[get_db] = lambda: object()
+    app.dependency_overrides[get_sync_db] = lambda: object()
     return TestClient(app)
+
+
+def test_all_job_routes_use_the_synchronous_database_dependency():
+    routes = [
+        route
+        for route in job_router.router.routes
+        if isinstance(route, APIRoute)
+    ]
+
+    assert {route.path for route in routes} == {"/api/jobs", "/api/jobs/{job_id}"}
+    for route in routes:
+        uses_sync_session = any(
+            dependency.call is get_sync_db
+            for dependency in route.dependant.dependencies
+        )
+        assert uses_sync_session, route.path
 
 
 def test_list_jobs_calls_service_not_itself(client, monkeypatch):

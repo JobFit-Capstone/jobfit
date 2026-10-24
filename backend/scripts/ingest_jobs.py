@@ -9,12 +9,11 @@ import argparse
 import logging
 from pathlib import Path
 
-from database.session import make_engine, make_session_factory
 from services.job_service import SeedCompany, ingest, load_seed, upsert_jobs
 
 
 def make_jsonl_sink(path: Path):
-    def sink(jobs):
+    def sink(jobs, *, complete: bool = True):
         with path.open("a", encoding="utf-8") as f:
             for job in jobs:
                 f.write(job.model_dump_json() + "\n")
@@ -24,9 +23,9 @@ def make_jsonl_sink(path: Path):
 
 def make_database_sink(session_factory):
     """Commit each successfully fetched company board as one transaction."""
-    def sink(jobs):
+    def sink(jobs, *, complete: bool = True):
         with session_factory.begin() as session:
-            result = upsert_jobs(session, jobs)
+            result = upsert_jobs(session, jobs, deactivate_missing=complete)
         logging.info(
             "database: created=%d changed=%d unchanged=%d deactivated=%d",
             result.created,
@@ -59,6 +58,8 @@ def main() -> None:
         args.out.write_text("", encoding="utf-8")  # fresh file each run
         report = ingest(seed, sink=make_jsonl_sink(args.out), delay=args.delay)
     else:
+        from database.session import make_engine, make_session_factory
+
         engine = make_engine()
         try:
             report = ingest(

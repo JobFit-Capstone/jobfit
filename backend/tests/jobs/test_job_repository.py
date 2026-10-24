@@ -15,7 +15,7 @@ import uuid
 
 import pytest
 from libraries.jobs.normalizer import normalize
-from models.job import Job
+from models.job import Company, Job
 from repositories.job_repository import get_job, list_jobs, upsert_jobs
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
@@ -116,7 +116,9 @@ def test_duplicate_source_job_id_in_one_batch_does_not_raise(session):
         [make_job("1", title="First"), make_job("1", title="Second")],
     )
 
-    rows = session.scalars(select(Job)).all()
+    rows = session.scalars(
+        select(Job).join(Job.company).where(Company.board_token == "acme")
+    ).all()
     assert len(rows) == 1
     assert rows[0].title == "Second"
     assert result.created == 1
@@ -139,7 +141,7 @@ def test_list_jobs_hides_inactive_jobs(session):
     upsert_jobs(session, [make_job("1"), make_job("2")])
     upsert_jobs(session, [make_job("1")])
 
-    rows, total = list_jobs(session)
+    rows, total = list_jobs(session, company="Acme")
 
     assert total == 1
     assert [r.source_job_id for r in rows] == ["1"]

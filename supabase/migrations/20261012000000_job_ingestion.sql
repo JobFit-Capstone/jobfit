@@ -10,6 +10,11 @@ CREATE TABLE companies (
     CONSTRAINT companies_ats_board_token_key UNIQUE (ats, board_token)
 );
 
+ALTER TABLE companies ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "read companies" ON companies
+    FOR SELECT TO authenticated USING (true);
+
 -- Ingested jobs are shared (user_id NULL); manually entered jobs remain tied
 -- to their owner. The existing RLS policy continues to expose user-owned rows.
 ALTER TABLE jobs ALTER COLUMN user_id DROP NOT NULL;

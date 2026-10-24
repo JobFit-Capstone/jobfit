@@ -367,14 +367,16 @@ docker compose down
 
 ### Persist ingested jobs
 
-The ingestion command saves jobs to PostgreSQL by default. For Supabase, first
-merge the branch containing `20261011000000_initial_schema.sql`, then apply
-`supabase/migrations/20261012000000_job_ingestion.sql` after it. With the
-Supabase CLI linked to your project, run `supabase db push` from the repository
-root; alternatively, run the migration SQL in the Supabase SQL Editor.
+The ingestion command saves jobs to PostgreSQL by default. Apply the migrations
+in timestamp order: `20261011000000_initial_schema.sql`,
+`20261012000000_job_ingestion.sql`, and
+`20261019000000_job_description_sections.sql`. With the Supabase CLI linked to
+your project, run `supabase db push` from the repository root. To apply them
+manually in the SQL Editor, run each migration in that same order.
 
-Set `DATABASE_URL` to the connection string from Supabase's Database settings
-(include SSL mode as shown there), install backend requirements, then run:
+Set `DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_JWKS_URL` in
+`backend/.env`. Use the connection string from Supabase's Database settings,
+including its SSL mode. Install backend requirements, then run:
 
 ```bash
 cd backend
@@ -391,25 +393,19 @@ jobs to JSONL instead, pass `--out jobs.jsonl`.
 
 ## Environment Variables
 
-Environment files should **never be committed to GitHub**.
+Files containing real credentials should **never be committed to GitHub**. Commit only sanitized `.env.example` templates with blank or placeholder values.
 
-Each service should provide an `.env.example` file containing the variables required for local development.
+Use `.env.example` as a safe template. Copy it to `backend/.env` when running the backend from the `backend/` directory, then fill in your own values. The real `.env` file is ignored by Git and must never be committed.
 
 ### Backend
 
-Example:
+The backend requires the database connection string and Supabase Auth URLs. `VOYAGE_API_KEY` is included for the planned embedding integration; the current resume-upload branch does not call Voyage yet.
 
-```env
-DATABASE_URL=
-
-ANTHROPIC_API_KEY=
-
-# Semantic embedding provider
-VOYAGE_API_KEY=
-
-# Authentication provider
-FIREBASE_PROJECT_ID=
+```bash
+cp .env.example backend/.env
 ```
+
+Get the database connection string from the Supabase project's **Connect** panel. Set `SUPABASE_URL` to the project URL and `SUPABASE_JWKS_URL` to its Auth JWKS endpoint (`<project-url>/auth/v1/.well-known/jwks.json`). Create a Voyage API key only when working on the embedding integration.
 
 ### Frontend
 

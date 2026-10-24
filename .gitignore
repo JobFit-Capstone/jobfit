@@ -233,3 +233,11 @@ frontend/.env.local
 
 # macOS
 .DS_Store
+
+.claude/
+
+# MCP
+.mcp.json
+# Supabase local state
+supabase/.temp/
+supabase/.branches/

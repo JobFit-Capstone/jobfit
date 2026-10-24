@@ -14,5 +14,7 @@ typing-inspection==0.4.4
 typing_extensions==4.16.0
 uvicorn==0.52.4
 pymupdf==1.28.2
-SQLAlchemy==2.1.4
+sqlalchemy[asyncio]==2.1.4
+asyncpg==0.32.0
+pyjwt[crypto]==2.15.1
 psycopg[binary]==3.2.10

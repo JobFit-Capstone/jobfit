@@ -1,38 +1,30 @@
-from libraries.resumes import parser
-from services import resume_service as service
-from dtos.resume_dtos import ParsedResume, ResumeUploadResponse
-from fastapi import APIRouter, File, HTTPException, UploadFile
-from fastapi.concurrency import run_in_threadpool
+from uuid import UUID
+
+from auth.dependencies import get_current_profile_id
+from dtos.resume_dtos import ResumeUploadResponse
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from services.resume_service import MAX_UPLOAD_BYTES, ResumeService, resume_service
 
 router = APIRouter(prefix="/api/resumes", tags=["resumes"])
 
 
-@router.post("/upload", response_model=ResumeUploadResponse)
-async def upload_resume(file: UploadFile = File(...)):
+@router.post(
+    "/upload",
+    response_model=ResumeUploadResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def upload_resume(
+    file: UploadFile = File(...),
+    profile_id: UUID = Depends(get_current_profile_id),
+    service: ResumeService = Depends(resume_service),
+) -> ResumeUploadResponse:
     if file.content_type != "application/pdf":
-        raise HTTPException(status_code=400, detail="Only PDF files are accepted.")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only PDF files are accepted.",
+        )
 
-    contents = await file.read()
-
-    try:
-        # PyMuPDF is synchronous and CPU-bound, so run it off the event loop
-        result = await run_in_threadpool(service.process_resume, contents)
-    except service.InvalidUploadError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc))
-    except parser.PDFParseError as exc:
-        # covers encrypted, empty/scanned, too-long and corrupt PDFs
-        raise HTTPException(status_code=422, detail=str(exc))
-
-    return ResumeUploadResponse(
-        filename=file.filename,
-        page_count=result.page_count,
-        word_count=result.word_count,
-        parsed_resume=ParsedResume(
-            text=result.text,
-            sections=result.sections,
-            skills=result.skills,
-            projects=result.projects,
-            education=result.education,
-            experience=result.experience,
-        ),
-    )
+    # Read at most one byte over the limit so oversized uploads can be rejected
+    # without loading the entire file into memory. The service returns the 413.
+    contents = await file.read(MAX_UPLOAD_BYTES + 1)
+    return await service.upload_resume(profile_id, file.filename, contents)

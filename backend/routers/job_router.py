@@ -1,6 +1,6 @@
 import uuid
 
-from database.session import get_db
+from database.session import get_sync_db
 from dtos.job_dtos import JobDetail, JobListOut, JobOut
 from fastapi import APIRouter, Depends, HTTPException, Query
 from services.job_service import get_job as fetch_job
@@ -17,7 +17,7 @@ def list_jobs(
     remote: bool | None = None,
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_sync_db),
 ):
     rows, total = query_jobs(
         db, q=q, company=company, remote=remote, limit=limit, offset=offset
@@ -31,7 +31,7 @@ def list_jobs(
 
 
 @router.get("/{job_id}", response_model=JobDetail)
-def get_job(job_id: uuid.UUID, db: Session = Depends(get_db)):
+def get_job(job_id: uuid.UUID, db: Session = Depends(get_sync_db)):
     job = fetch_job(db, job_id)
     # fetch_job already returns active jobs only; the check is kept as a
     # harmless safety net and can be dropped.

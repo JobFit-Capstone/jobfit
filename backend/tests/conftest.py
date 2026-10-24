@@ -1,9 +1,9 @@
 import os
 
-# Settings load at import time; these placeholders keep tests independent of a
-# developer's local database and Supabase project.
+# Settings are read at import time. Tests use placeholders and override their
+# repository/auth dependencies, so they never connect to these services.
 os.environ.setdefault(
-    "DATABASE_URL", "postgresql+psycopg://jobfit:jobfit@localhost:5432/jobfit"
+    "DATABASE_URL", "postgresql://jobfit:jobfit@localhost:5432/jobfit"
 )
 os.environ.setdefault("SUPABASE_URL", "https://example.supabase.co")
 os.environ.setdefault(

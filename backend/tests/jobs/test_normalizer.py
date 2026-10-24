@@ -1,9 +1,9 @@
 from datetime import datetime, timezone
 
-from app.libraries.jobs.normalizer import (
+from libraries.jobs.normalizer import (
     normalize,
 )
-from app.libraries.jobs.description_parser import html_to_text, parse_job_description
+from libraries.jobs.description_parser import html_to_text, parse_job_description
 
 
 def test_html_to_text_cleans_html_and_preserves_section_breaks(show_normalized_text):

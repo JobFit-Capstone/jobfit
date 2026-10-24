@@ -9,8 +9,8 @@ import argparse
 import logging
 from pathlib import Path
 
-from app.database.session import make_engine, make_session_factory
-from app.services.job_service import SeedCompany, ingest, load_seed, upsert_jobs
+from database.session import make_engine, make_session_factory
+from services.job_service import SeedCompany, ingest, load_seed, upsert_jobs
 
 
 def make_jsonl_sink(path: Path):

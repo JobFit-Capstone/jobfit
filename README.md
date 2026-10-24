@@ -303,6 +303,9 @@ cd jobfit
 ```bash
 cd backend
 
+# Create the local settings file, then fill in DATABASE_URL and the Supabase URLs.
+cp ../.env.example .env
+
 python -m venv venv
 
 # macOS / Linux
@@ -317,7 +320,7 @@ pip install -r requirements.txt
 Start the FastAPI server:
 
 ```bash
-uvicorn app.main:app --reload
+uvicorn main:app --reload
 ```
 
 The API will be available locally at:

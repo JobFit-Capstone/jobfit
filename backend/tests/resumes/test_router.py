@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.resumes.router import router
+from routers.resume_router import router
 
 app = FastAPI()
 app.include_router(router)

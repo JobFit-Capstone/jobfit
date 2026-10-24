@@ -8,8 +8,8 @@ import json
 import sys
 from pathlib import Path
 
-from app.resumes.parser import extract_text
-from app.resumes.sections import parse_projects, parse_skills, split_sections
+from libraries.resumes.parser import extract_text
+from libraries.resumes.sections import parse_projects, parse_skills, split_sections
 
 
 def main(path: str) -> None:

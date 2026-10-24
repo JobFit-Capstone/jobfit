@@ -55,13 +55,13 @@ def sections_repo() -> FakeResumeSectionsRepository:
 
 @pytest.fixture
 def app(resume_repo, sections_repo) -> FastAPI:
-    app = FastAPI()
-    app.include_router(router)
-    app.dependency_overrides[get_current_profile_id] = lambda: PROFILE_ID
-    app.dependency_overrides[profile_repository] = FakeProfileRepository
-    app.dependency_overrides[resume_repository] = lambda: resume_repo
-    app.dependency_overrides[resume_sections_repository] = lambda: sections_repo
-    return app
+    test_app = FastAPI()
+    test_app.include_router(router)
+    test_app.dependency_overrides[get_current_profile_id] = lambda: PROFILE_ID
+    test_app.dependency_overrides[profile_repository] = FakeProfileRepository
+    test_app.dependency_overrides[resume_repository] = lambda: resume_repo
+    test_app.dependency_overrides[resume_sections_repository] = lambda: sections_repo
+    return test_app
 
 
 @pytest.fixture
@@ -77,9 +77,9 @@ def upload(app):
 
 
 def test_upload_returns_structured_resume(upload, sample_pdf):
-    res = upload(sample_pdf)
-    assert res.status_code == 200
-    body = res.json()
+    response = upload(sample_pdf)
+    assert response.status_code == 200
+    body = response.json()
     assert body["filename"] == "resume.pdf"
     parsed_resume = body["parsed_resume"]
     assert {"education", "skills", "projects"} <= set(parsed_resume["sections"])
@@ -87,7 +87,9 @@ def test_upload_returns_structured_resume(upload, sample_pdf):
     assert len(parsed_resume["projects"]) == 2
 
 
-def test_upload_persists_resume_and_sections(upload, sample_pdf, resume_repo, sections_repo):
+def test_upload_persists_resume_and_sections(
+    upload, sample_pdf, resume_repo, sections_repo
+):
     body = upload(sample_pdf).json()
 
     [resume] = resume_repo.resumes
@@ -97,10 +99,12 @@ def test_upload_persists_resume_and_sections(upload, sample_pdf, resume_repo, se
     assert resume.raw_text == body["parsed_resume"]["text"]
 
     stored = sections_repo.resume_sections
-    assert [s.section_type for s in stored] == list(body["parsed_resume"]["sections"])
-    assert [s.sort_order for s in stored] == list(range(len(stored)))
-    assert all(s.resume_id == resume.id for s in stored)
-    skills = next(s for s in stored if s.section_type == "skills")
+    assert [section.section_type for section in stored] == list(
+        body["parsed_resume"]["sections"]
+    )
+    assert [section.sort_order for section in stored] == list(range(len(stored)))
+    assert all(section.resume_id == resume.id for section in stored)
+    skills = next(section for section in stored if section.section_type == "skills")
     assert skills.content.startswith("Languages: Python")
 
 
@@ -124,12 +128,12 @@ def test_spoofed_pdf_rejected(upload):
 
 
 def test_blank_pdf_returns_422(upload, make_pdf, resume_repo):
-    res = upload(make_pdf(None))
-    assert res.status_code == 422
-    assert "No extractable text" in res.json()["detail"]
+    response = upload(make_pdf(None))
+    assert response.status_code == 422
+    assert "No extractable text" in response.json()["detail"]
     assert resume_repo.resumes == []
 
 
 def test_oversized_file_returns_413(upload):
-    res = upload(b"%PDF-" + b"0" * (5 * 1024 * 1024 + 1))
-    assert res.status_code == 413
+    response = upload(b"%PDF-" + b"0" * (5 * 1024 * 1024 + 1))
+    assert response.status_code == 413

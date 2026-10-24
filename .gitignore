@@ -238,6 +238,6 @@ frontend/.env.local
 
 # MCP
 .mcp.json
-#supabase 
+# Supabase local state
 supabase/.temp/
 supabase/.branches/

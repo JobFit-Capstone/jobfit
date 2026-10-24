@@ -303,6 +303,9 @@ cd jobfit
 ```bash
 cd backend
 
+# Create the local settings file, then fill in DATABASE_URL and the Supabase URLs.
+cp ../.env.example .env
+
 python -m venv venv
 
 # macOS / Linux
@@ -317,7 +320,7 @@ pip install -r requirements.txt
 Start the FastAPI server:
 
 ```bash
-uvicorn app.main:app --reload
+uvicorn main:app --reload
 ```
 
 The API will be available locally at:
@@ -361,6 +364,30 @@ To stop the containers:
 ```bash
 docker compose down
 ```
+
+### Persist ingested jobs
+
+The ingestion command saves jobs to PostgreSQL by default. Apply the migrations
+in timestamp order: `20261011000000_initial_schema.sql`,
+`20261012000000_job_ingestion.sql`, and
+`20261019000000_job_description_sections.sql`. With the Supabase CLI linked to
+your project, run `supabase db push` from the repository root. To apply them
+manually in the SQL Editor, run each migration in that same order.
+
+Set `DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_JWKS_URL` in
+`backend/.env`. Use the connection string from Supabase's Database settings,
+including its SSL mode. Install backend requirements, then run:
+
+```bash
+cd backend
+python -m scripts.ingest_jobs --only ashby --limit 2
+```
+
+The small run is useful for checking the connection and saved rows before
+ingesting every configured company. The database connection must use a role
+that can write shared job rows despite row-level security. Keep that connection
+string on the backend only; never put it in the frontend. To export normalized
+jobs to JSONL instead, pass `--out jobs.jsonl`.
 
 ---
 

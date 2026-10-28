@@ -93,6 +93,11 @@ class ResumeService:
         resume = await self.resume_repository.insert_resume(
             Resume(user_id=profile_id, file_name=file_name, raw_text=parsed.text)
         )
+        if resume is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Resume could not be created.",
+            )
 
         # split_sections preserves document order, which becomes sort_order.
         await self.resume_sections_repository.insert_resume_sections(
@@ -111,6 +116,11 @@ class ResumeService:
         skills = await self.skill_repository.get_or_create_skills(
             [name for names in skills_by_category.values() for name in names]
         )
+        if skills is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"No skills found in the resume.",
+            )
 
         # Associate the skills with the resume
         await self.resume_skills_repository.insert_resume_skills(resume.id, [skill.id for skill in skills])

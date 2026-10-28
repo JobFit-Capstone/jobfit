@@ -47,6 +47,21 @@ def test_parse_skills_handles_wrapped_values():
     assert skills["Languages"] == ["Python", "C++", "Java"]
 
 
+def test_parse_skills_handles_labels_on_their_own_line():
+    skills = parse_skills(
+        ["Languages", "Python, SQL, C++", "Tools", "Git, PostgreSQL,", "Postman"]
+    )
+    assert skills == {
+        "Languages": ["Python", "SQL", "C++"],
+        "Tools": ["Git", "PostgreSQL", "Postman"],
+    }
+
+
+def test_parse_skills_own_line_label_with_a_single_value():
+    skills = parse_skills(["Cloud", "AWS", "Tools", "Git, Docker"])
+    assert skills == {"Cloud": ["AWS"], "Tools": ["Git", "Docker"]}
+
+
 def test_parse_projects(sample_text):
     projects = parse_projects(split_sections(sample_text)["projects"])
     assert len(projects) == 2

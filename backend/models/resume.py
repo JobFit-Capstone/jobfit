@@ -11,6 +11,7 @@ from database.base import Base
 if TYPE_CHECKING:
     from models.profiles import Profile
     from models.resume_sections import ResumeSections
+    from models.resume_skill import ResumeSkill
 
 class Resume(Base):
     __tablename__ = "resumes"
@@ -54,4 +55,11 @@ class Resume(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
         order_by="ResumeSections.sort_order"
+    )
+
+    resume_skills: Mapped[list["ResumeSkill"]] = relationship(
+        "ResumeSkill",
+        back_populates="resume",
+        cascade="all, delete-orphan",
+        passive_deletes=True
     )

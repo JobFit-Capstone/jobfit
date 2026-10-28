@@ -24,3 +24,15 @@ class ResumeUploadResponse(BaseModel):
     page_count: int
     word_count: int
     parsed_resume: ParsedResume
+
+#  id, filename, sections, skills: [{name, category}], structure_score, structure_checks, general_feedback, suggested_roles, created_at. 
+
+class ResumeUploadResponseV2(BaseModel):
+    resume_id: UUID
+    filename: str | None
+    sections: dict[str, str]
+    structure_score: float
+    structure_checks: dict[str, bool]
+    general_feedback: str | None
+    suggested_roles: list[str]
+    created_at: str

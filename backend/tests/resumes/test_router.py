@@ -8,9 +8,13 @@ from auth.dependencies import get_current_profile_id
 from models.profiles import Profile
 from models.resume import Resume
 from models.resume_sections import ResumeSections
+from models.resume_skill import ResumeSkill
+from models.skill import Skill
 from repositories.profile_repository import profile_repository
 from repositories.resume_repository import resume_repository
 from repositories.resume_sections_repository import resume_sections_repository
+from repositories.resume_skills_repository import resume_skills_repository
+from repositories.skills_repository import skill_repository
 from routers.resume_router import router
 
 URL = "/api/resumes/upload"
@@ -43,6 +47,30 @@ class FakeResumeSectionsRepository:
         return resume_sections
 
 
+class FakeSkillRepository:
+    def __init__(self):
+        self.skills: dict[str, Skill] = {}
+
+    async def get_or_create_skills(self, names: list[str]) -> list[Skill]:
+        for name in names:
+            self.skills.setdefault(name, Skill(id=len(self.skills) + 1, name=name))
+        return [self.skills[name] for name in sorted(set(names))]
+
+
+class FakeResumeSkillsRepository:
+    def __init__(self):
+        self.resume_skills: list[ResumeSkill] = []
+
+    async def insert_resume_skills(
+        self, resume_id: UUID, skill_ids: list[int]
+    ) -> list[ResumeSkill]:
+        inserted = [
+            ResumeSkill(resume_id=resume_id, skill_id=skill_id) for skill_id in skill_ids
+        ]
+        self.resume_skills.extend(inserted)
+        return inserted
+
+
 @pytest.fixture
 def resume_repo() -> FakeResumeRepository:
     return FakeResumeRepository()
@@ -54,13 +82,25 @@ def sections_repo() -> FakeResumeSectionsRepository:
 
 
 @pytest.fixture
-def app(resume_repo, sections_repo) -> FastAPI:
+def skill_repo() -> FakeSkillRepository:
+    return FakeSkillRepository()
+
+
+@pytest.fixture
+def resume_skills_repo() -> FakeResumeSkillsRepository:
+    return FakeResumeSkillsRepository()
+
+
+@pytest.fixture
+def app(resume_repo, sections_repo, skill_repo, resume_skills_repo) -> FastAPI:
     test_app = FastAPI()
     test_app.include_router(router)
     test_app.dependency_overrides[get_current_profile_id] = lambda: PROFILE_ID
     test_app.dependency_overrides[profile_repository] = FakeProfileRepository
     test_app.dependency_overrides[resume_repository] = lambda: resume_repo
     test_app.dependency_overrides[resume_sections_repository] = lambda: sections_repo
+    test_app.dependency_overrides[skill_repository] = lambda: skill_repo
+    test_app.dependency_overrides[resume_skills_repository] = lambda: resume_skills_repo
     return test_app
 
 
@@ -106,6 +146,22 @@ def test_upload_persists_resume_and_sections(
     assert all(section.resume_id == resume.id for section in stored)
     skills = next(section for section in stored if section.section_type == "skills")
     assert skills.content.startswith("Languages: Python")
+
+
+def test_upload_links_resume_to_skills(
+    upload, sample_pdf, resume_repo, skill_repo, resume_skills_repo
+):
+    body = upload(sample_pdf).json()
+
+    [resume] = resume_repo.resumes
+    expected = {
+        name for names in body["parsed_resume"]["skills"].values() for name in names
+    }
+    # Category labels like "Languages" are not skills themselves
+    assert set(skill_repo.skills) == expected
+    linked = {link.skill_id for link in resume_skills_repo.resume_skills}
+    assert linked == {skill.id for skill in skill_repo.skills.values()}
+    assert all(link.resume_id == resume.id for link in resume_skills_repo.resume_skills)
 
 
 def test_unknown_profile_returns_404(app, upload, sample_pdf, resume_repo):

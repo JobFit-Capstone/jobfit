@@ -87,15 +87,31 @@ def split_sections(text: str) -> dict[str, list[str]]:
 
 
 def parse_skills(lines: list[str]) -> dict[str, list[str]]:
-    """'Languages: Python, C++' -> {'Languages': ['Python', 'C++']}"""
+    """'Languages: Python, C++' -> {'Languages': ['Python', 'C++']}
+
+    Also accepts the label on its own line ('Languages' then 'Python, C++'),
+    which is how PDFs often extract a two-column skills table.
+    """
+    # Only look for own-line labels when no line uses "Label:", so a wrapped
+    # value in the colon format is never mistaken for a label
+    colon_labels = any(":" in line for line in lines)
     result: dict[str, list[str]] = {}
     current = None
-    for line in lines:
+    for prev, line in zip([""] + lines, lines):
         if ":" in line:
             label, _, rest = line.partition(":")
             current = label.strip()
             result[current] = []
             line = rest
+        elif (
+            not colon_labels
+            and "," not in line
+            # a label needs values before the next one, and a trailing comma means the line wrapped
+            and (current is None or (result[current] and not prev.endswith(",")))
+        ):
+            current = line
+            result[current] = []
+            continue
         if current:  # also handles values that wrap onto the next line
             result[current] += [s.strip() for s in line.split(",") if s.strip()]
     return result

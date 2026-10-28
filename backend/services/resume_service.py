@@ -6,13 +6,34 @@ from fastapi.concurrency import run_in_threadpool
 from dtos.resume_dtos import ParsedResume, ResumeUploadResponse
 from libraries.resumes import parser
 from libraries.resumes.sections import parse_projects, parse_skills, split_sections
+
 from models.resume import Resume
 from models.resume_sections import ResumeSections
-from repositories.profile_repository import ProfileRepository, profile_repository
-from repositories.resume_repository import ResumeRepository, resume_repository
+from models.skill import Skill
+
+from repositories.profile_repository import (
+  ProfileRepository,
+  profile_repository
+)
+
+from repositories.resume_repository import (
+  ResumeRepository,
+  resume_repository
+)
+
 from repositories.resume_sections_repository import (
     ResumeSectionsRepository,
     resume_sections_repository,
+)
+
+from repositories.skills_repository import (
+    SkillRepository,
+    skill_repository
+)
+
+from repositories.resume_skills_repository import (
+    ResumeSkillsRepository,
+    resume_skills_repository
 )
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
@@ -24,10 +45,14 @@ class ResumeService:
         resume_repository: ResumeRepository,
         resume_sections_repository: ResumeSectionsRepository,
         profile_repository: ProfileRepository,
+        skill_repository: SkillRepository,
+        resume_skills_repository: ResumeSkillsRepository
     ):
         self.resume_repository = resume_repository
         self.resume_sections_repository = resume_sections_repository
         self.profile_repository = profile_repository
+        self.skill_repository = skill_repository
+        self.resume_skills_repository = resume_skills_repository
 
     async def upload_resume(
         self,
@@ -64,6 +89,7 @@ class ResumeService:
             ) from exc
 
         sections = split_sections(parsed.text)
+        skills_by_category = parse_skills(sections.get("skills", []))
         resume = await self.resume_repository.insert_resume(
             Resume(user_id=profile_id, file_name=file_name, raw_text=parsed.text)
         )
@@ -81,6 +107,14 @@ class ResumeService:
             ]
         )
 
+        # Insert skills into the database if they don't already exist
+        skills = await self.skill_repository.get_or_create_skills(
+            [name for names in skills_by_category.values() for name in names]
+        )
+
+        # Associate the skills with the resume
+        await self.resume_skills_repository.insert_resume_skills(resume.id, [skill.id for skill in skills])
+
         return ResumeUploadResponse(
             resume_id=resume.id,
             filename=file_name,
@@ -89,7 +123,7 @@ class ResumeService:
             parsed_resume=ParsedResume(
                 text=parsed.text,
                 sections=sections,
-                skills=parse_skills(sections.get("skills", [])),
+                skills=skills_by_category,
                 projects=parse_projects(sections.get("projects", [])),
                 education=sections.get("education", []),
                 experience=sections.get("experience", []),
@@ -99,13 +133,15 @@ class ResumeService:
 
 def resume_service(
     resume_repository: ResumeRepository = Depends(resume_repository),
-    resume_sections_repository: ResumeSectionsRepository = Depends(
-        resume_sections_repository
-    ),
+    resume_sections_repository: ResumeSectionsRepository = Depends(resume_sections_repository),
     profile_repository: ProfileRepository = Depends(profile_repository),
+    skill_repository: SkillRepository = Depends(skill_repository),
+    resume_skills_repository: ResumeSkillsRepository = Depends(resume_skills_repository),
 ) -> ResumeService:
     return ResumeService(
         resume_repository,
         resume_sections_repository,
         profile_repository,
+        skill_repository,
+        resume_skills_repository,
     )

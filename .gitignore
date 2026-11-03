@@ -220,7 +220,7 @@ __marimo__/
 .streamlit/secrets.toml
 
 # JobFit
-frontend/node_modules/
+node_modules/
 frontend/dist/
 
 # Environment files

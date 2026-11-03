@@ -364,8 +364,8 @@ docker compose up --build backend
 ```
 
 `supabase db reset` resets the **local** Supabase database and applies the local
-migrations. Set `VOYAGE_API_KEY` in `backend/.env.docker` to enable resume
-embeddings. The API is available at `http://localhost:8000`; its interactive
+migrations. Set `VOYAGE_API_KEY` to enable resume embeddings and `JSEARCH_API_KEY`
+to enable explicit live job searches. The API is available at `http://localhost:8000`; its interactive
 docs are at `http://localhost:8000/docs`. The Compose app uses the local
 Supabase Auth and database ports configured in `backend/.env.docker.example`.
 Use a development Supabase project, not production, for this test.
@@ -385,13 +385,11 @@ docker compose --profile database-only up postgres
 
 ### Persist ingested jobs
 
-The ingestion command saves jobs to PostgreSQL by default. Apply the migrations
-in timestamp order: `20261011000000_initial_schema.sql`,
-`20261012000000_job_ingestion.sql`, and
-`20261019000000_job_description_sections.sql`, and
-`20261030000000_resume_embeddings.sql`. With the Supabase CLI linked to your
-project, run `supabase db push` from the repository root. To apply them manually
-in the SQL Editor, run each migration in that same order.
+The ingestion command saves jobs to PostgreSQL by default. Apply migrations in
+timestamp order, through `20261102100000_job_embeddings.sql`.
+`supabase db reset` applies them to the local Supabase instance. Apply
+migrations to a hosted project only through that environment's approved
+deployment workflow; the `develop` branch is not linked to a Supabase project.
 
 Set `DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_JWKS_URL` in
 `backend/.env`. Use the connection string from Supabase's Database settings,
@@ -401,6 +399,11 @@ including its SSL mode. Install backend requirements, then run:
 cd backend
 python -m scripts.ingest_jobs --only ashby --limit 2
 ```
+
+New and changed job descriptions are embedded during ingestion when
+`VOYAGE_API_KEY` is set. To generate embeddings for existing active postings
+that have no vector yet, run `python -m scripts.embed_jobs --limit 1000` from
+the `backend/` directory after applying the job embeddings migration.
 
 The small run is useful for checking the connection and saved rows before
 ingesting every configured company. The database connection must use a role
@@ -418,13 +421,13 @@ Use `.env.example` as a safe template. Copy it to `backend/.env` when running th
 
 ### Backend
 
-The backend requires the database connection string and Supabase Auth URLs. Set `VOYAGE_API_KEY` to generate resume embeddings with Voyage-4-lite. When it is unset, resume uploads still work but embeddings are skipped.
+The backend requires the database connection string and Supabase Auth URLs. Set `VOYAGE_API_KEY` to generate resume and job-post embeddings with Voyage-4-lite. When it is unset, resume uploads and job ingestion still work but embeddings are skipped. Set `JSEARCH_API_KEY` to enable the authenticated `GET /api/jobs/search` endpoint's optional live lookup; cached ATS search works without it.
 
 ```bash
 cp .env.example backend/.env
 ```
 
-Get the database connection string from the Supabase project's **Connect** panel. Set `SUPABASE_URL` to the project URL and `SUPABASE_JWKS_URL` to its Auth JWKS endpoint (`<project-url>/auth/v1/.well-known/jwks.json`). Create a Voyage API key in the intended Voyage project and store the key in the backend environment; do not put the Voyage project ID or API key in frontend code.
+Get the database connection string from the Supabase project's **Connect** panel. Set `SUPABASE_URL` to the project URL and `SUPABASE_JWKS_URL` to its Auth JWKS endpoint (`<project-url>/auth/v1/.well-known/jwks.json`). Keep both Voyage and JSearch API keys in the backend environment; never put them in frontend code.
 
 ### Frontend
 

@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     voyage_api_key: SecretStr | None = None
     voyage_model: str = "voyage-4-lite"
     embedding_dim: int = 1024
+    jsearch_api_key: SecretStr | None = None
 
     @field_validator("database_url")
     @classmethod

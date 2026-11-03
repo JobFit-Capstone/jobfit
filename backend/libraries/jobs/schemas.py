@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, computed_field
 
-SourceName = Literal["greenhouse", "lever", "ashby"]
+SourceName = Literal["greenhouse", "lever", "ashby", "jsearch"]
 DescriptionCategory = Literal[
     "overview",
     "responsibilities",
@@ -60,6 +60,17 @@ class NormalizedJob(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def content_hash(self) -> str:
-        """Changes only when the text we embed/score would change."""
-        raw = f"{self.title}\n{self.location or ''}\n{self.description_text}"
+        """Changes when any candidate-relevant embedded field changes."""
+        raw = "\n".join(
+            (
+                self.title,
+                self.company_name,
+                self.location or "",
+                str(self.is_remote),
+                self.department or "",
+                self.employment_type or "",
+                self.salary_text or "",
+                self.description_text,
+            )
+        )
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()

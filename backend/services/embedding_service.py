@@ -1,4 +1,4 @@
-"""Resume embedding orchestration; job embeddings are intentionally deferred."""
+"""Resume embedding orchestration."""
 
 import logging
 from uuid import UUID

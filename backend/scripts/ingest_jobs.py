@@ -26,6 +26,16 @@ def make_database_sink(session_factory):
     def sink(jobs, *, complete: bool = True):
         with session_factory.begin() as session:
             result = upsert_jobs(session, jobs, deactivate_missing=complete)
+            if result.needs_embedding:
+                from libraries.embeddings.voyage_client import VoyageEmbeddingError
+                from services.job_embedding_service import embed_job_postings
+
+                try:
+                    embedded = embed_job_postings(session, result.needs_embedding)
+                    logging.info("database: embedded=%d jobs", embedded)
+                except VoyageEmbeddingError:
+                    # Keep successfully ingested listings if Voyage is unavailable.
+                    logging.exception("job embeddings skipped after provider failure")
         logging.info(
             "database: created=%d changed=%d unchanged=%d deactivated=%d",
             result.created,

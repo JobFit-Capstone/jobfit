@@ -18,6 +18,12 @@ class Embedding(Base):
             unique=True,
             postgresql_where=text("resume_id IS NOT NULL"),
         ),
+        Index(
+            "uq_embeddings_job_id",
+            "job_id",
+            unique=True,
+            postgresql_where=text("job_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(

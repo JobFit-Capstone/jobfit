@@ -1,4 +1,4 @@
-"""Build a stable, readable input string from parsed resume content."""
+"""Build stable, readable inputs for resume and job embeddings."""
 
 import hashlib
 import re
@@ -32,7 +32,36 @@ def resume_text(sections: dict[str, list[str]]) -> str:
     return f"Resume\n{text}"
 
 
-def content_hash(text: str, model: str) -> str:
-    """Hash both the exact text and model so changed inputs are re-embedded."""
-    payload = f"{model}\0query\0{text}".encode("utf-8")
+def job_text(job: object) -> str:
+    """Build a job document from its searchable, candidate-relevant fields."""
+    def value(name: str) -> str:
+        raw = getattr(job, name, None)
+        return str(raw).strip() if raw is not None and str(raw).strip() else ""
+
+    fields = [
+        ("Title", value("title")),
+        ("Company", value("company_name")),
+        ("Location", value("location")),
+        (
+            "Work arrangement",
+            "Remote"
+            if getattr(job, "is_remote", None) is True
+            else "On-site or hybrid"
+            if getattr(job, "is_remote", None) is False
+            else "",
+        ),
+        ("Department", value("department")),
+        ("Employment type", value("employment_type")),
+        ("Compensation", value("salary_text")),
+        ("Description", value("description")),
+    ]
+    text = "\n\n".join(f"{label}:\n{content}" for label, content in fields if content)
+    if not text:
+        raise ValueError("No job content is available to embed")
+    return f"Job posting\n{text}"
+
+
+def content_hash(text: str, model: str, input_type: str = "query") -> str:
+    """Hash content, model, and Voyage input mode to detect stale vectors."""
+    payload = f"{model}\0{input_type}\0{text}".encode("utf-8")
     return hashlib.sha256(payload).hexdigest()

@@ -27,25 +27,37 @@ def _client() -> voyageai.Client:
     return voyageai.Client(api_key=api_key.get_secret_value())
 
 
-def embed_resume(text: str) -> list[float]:
-    """Embed a resume as a retrieval query using the configured Voyage model."""
+def embed_texts(texts: list[str], *, input_type: str) -> list[list[float]]:
+    """Embed a batch of texts with the requested retrieval input type."""
+    if not texts:
+        return []
     try:
         result = _client().embed(
-            [text],
+            texts,
             model=settings.voyage_model,
-            input_type="query",
+            input_type=input_type,
             output_dimension=settings.embedding_dim,
         )
     except VoyageNotConfiguredError:
         raise
     except Exception as exc:
-        raise VoyageEmbeddingError("Voyage could not embed the resume") from exc
+        raise VoyageEmbeddingError("Voyage could not embed the supplied text") from exc
     try:
-        vector = result.embeddings[0]
-        if len(vector) != settings.embedding_dim:
-            raise ValueError(
-                f"Expected {settings.embedding_dim} embedding dimensions, got {len(vector)}"
-            )
+        vectors = [list(vector) for vector in result.embeddings]
+        if len(vectors) != len(texts) or any(
+            len(vector) != settings.embedding_dim for vector in vectors
+        ):
+            raise ValueError("Voyage returned an invalid number or size of vectors")
     except (IndexError, ValueError) as exc:
-        raise VoyageEmbeddingError("Voyage returned an invalid embedding vector") from exc
-    return vector
+        raise VoyageEmbeddingError("Voyage returned invalid embedding vectors") from exc
+    return vectors
+
+
+def embed_resume(text: str) -> list[float]:
+    """Embed a resume as a retrieval query using the configured Voyage model."""
+    return embed_texts([text], input_type="query")[0]
+
+
+def embed_job(text: str) -> list[float]:
+    """Embed a job posting as a retrieval document."""
+    return embed_texts([text], input_type="document")[0]

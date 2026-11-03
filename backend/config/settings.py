@@ -1,4 +1,4 @@
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,6 +11,10 @@ class Settings(BaseSettings):
     supabase_jwks_url: str
     cors_origins: list[str] = ["http://localhost:5173"]
 
+    voyage_api_key: SecretStr | None = None
+    voyage_model: str = "voyage-4-lite"
+    embedding_dim: int = 1024
+
     @field_validator("database_url")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:
@@ -20,6 +24,15 @@ class Settings(BaseSettings):
         if url.startswith("postgres://"):
             return "postgresql://" + url.removeprefix("postgres://")
         return url
+
+    @field_validator("embedding_dim")
+    @classmethod
+    def match_database_vector_size(cls, value: int) -> int:
+        if value != 1024:
+            raise ValueError(
+                "embedding_dim must match the database vector(1024) column"
+            )
+        return value
 
 
 settings = Settings()

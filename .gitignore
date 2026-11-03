@@ -149,6 +149,8 @@ activemq-data/
 
 # Environments
 .env
+.env.*
+!backend/.env.docker.example
 .envrc
 .venv
 env/
@@ -224,6 +226,7 @@ frontend/dist/
 # Environment files
 .env
 backend/.env
+backend/.env.docker
 frontend/.env
 frontend/.env.local
 

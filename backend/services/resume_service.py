@@ -6,35 +6,20 @@ from fastapi.concurrency import run_in_threadpool
 from dtos.resume_dtos import ParsedResume, ResumeUploadResponse
 from libraries.resumes import parser
 from libraries.resumes.sections import parse_projects, parse_skills, split_sections
-
 from models.resume import Resume
 from models.resume_sections import ResumeSections
-from models.skill import Skill
-
-from repositories.profile_repository import (
-  ProfileRepository,
-  profile_repository
-)
-
-from repositories.resume_repository import (
-  ResumeRepository,
-  resume_repository
-)
-
+from repositories.profile_repository import ProfileRepository, profile_repository
+from repositories.resume_repository import ResumeRepository, resume_repository
 from repositories.resume_sections_repository import (
     ResumeSectionsRepository,
     resume_sections_repository,
 )
-
-from repositories.skills_repository import (
-    SkillRepository,
-    skill_repository
-)
-
 from repositories.resume_skills_repository import (
     ResumeSkillsRepository,
-    resume_skills_repository
+    resume_skills_repository,
 )
+from repositories.skills_repository import SkillRepository, skill_repository
+from services.embedding_service import ResumeEmbeddingService, resume_embedding_service
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
 
@@ -46,13 +31,15 @@ class ResumeService:
         resume_sections_repository: ResumeSectionsRepository,
         profile_repository: ProfileRepository,
         skill_repository: SkillRepository,
-        resume_skills_repository: ResumeSkillsRepository
+        resume_skills_repository: ResumeSkillsRepository,
+        embedding_service: ResumeEmbeddingService,
     ):
         self.resume_repository = resume_repository
         self.resume_sections_repository = resume_sections_repository
         self.profile_repository = profile_repository
         self.skill_repository = skill_repository
         self.resume_skills_repository = resume_skills_repository
+        self.embedding_service = embedding_service
 
     async def upload_resume(
         self,
@@ -96,7 +83,7 @@ class ResumeService:
         if resume is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Resume could not be created.",
+                detail="Resume could not be created.",
             )
 
         # split_sections preserves document order, which becomes sort_order.
@@ -112,18 +99,20 @@ class ResumeService:
             ]
         )
 
-        # Insert skills into the database if they don't already exist
         skills = await self.skill_repository.get_or_create_skills(
             [name for names in skills_by_category.values() for name in names]
         )
         if skills is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"No skills found in the resume.",
+                detail="No skills found in the resume.",
             )
+        await self.resume_skills_repository.insert_resume_skills(
+            resume.id, [skill.id for skill in skills]
+        )
 
-        # Associate the skills with the resume
-        await self.resume_skills_repository.insert_resume_skills(resume.id, [skill.id for skill in skills])
+        # Keep the vector in the same request transaction as its resume.
+        await self.embedding_service.embed_resume(resume.id, sections)
 
         return ResumeUploadResponse(
             resume_id=resume.id,
@@ -143,10 +132,13 @@ class ResumeService:
 
 def resume_service(
     resume_repository: ResumeRepository = Depends(resume_repository),
-    resume_sections_repository: ResumeSectionsRepository = Depends(resume_sections_repository),
+    resume_sections_repository: ResumeSectionsRepository = Depends(
+        resume_sections_repository
+    ),
     profile_repository: ProfileRepository = Depends(profile_repository),
     skill_repository: SkillRepository = Depends(skill_repository),
     resume_skills_repository: ResumeSkillsRepository = Depends(resume_skills_repository),
+    embedding_service: ResumeEmbeddingService = Depends(resume_embedding_service),
 ) -> ResumeService:
     return ResumeService(
         resume_repository,
@@ -154,4 +146,5 @@ def resume_service(
         profile_repository,
         skill_repository,
         resume_skills_repository,
+        embedding_service,
     )

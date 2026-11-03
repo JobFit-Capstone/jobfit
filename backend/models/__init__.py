@@ -5,9 +5,11 @@ from models.resume_sections import ResumeSections
 from models.skill import Skill
 from models.resume_skill import ResumeSkill
 from models.job import Company, Job, JobSource
+from models.embedding import Embedding
 
 __all__ = [
     "Company",
+    "Embedding",
     "Job",
     "JobSource",
     "Profile",

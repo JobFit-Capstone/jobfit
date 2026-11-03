@@ -1,7 +1,37 @@
 services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    env_file:
+      - ./backend/.env.docker
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    command:
+      - uvicorn
+      - main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --reload
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  # Optional standalone pgvector database for experiments. The backend uses
+  # Supabase Local instead because the app schema depends on Supabase Auth.
   postgres:
     image: pgvector/pgvector:pg16
-    container_name: jobfit-db
+    profiles: ["database-only"]
     environment:
       POSTGRES_DB: jobfit
       POSTGRES_USER: jobfit

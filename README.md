@@ -6,19 +6,19 @@ Users upload a resume and provide a target job description. JobFit analyzes the 
 
 ## Table of Contents
 
-* [Overview](#overview)
-* [Features](#features)
-* [Architecture](#architecture)
-* [Tech Stack](#tech-stack)
-* [Project Scope](#project-scope)
-* [Repository Structure](#repository-structure)
-* [Getting Started](#getting-started)
-* [Environment Variables](#environment-variables)
-* [Testing](#testing)
-* [Development Workflow](#development-workflow)
-* [Open Decisions](#open-decisions)
-* [Contributing](#contributing)
-* [Team](#team)
+- [Overview](#overview)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Tech Stack](#tech-stack)
+- [Project Scope](#project-scope)
+- [Repository Structure](#repository-structure)
+- [Getting Started](#getting-started)
+- [Environment Variables](#environment-variables)
+- [Testing](#testing)
+- [Development Workflow](#development-workflow)
+- [Open Decisions](#open-decisions)
+- [Contributing](#contributing)
+- [Team](#team)
 
 ---
 
@@ -28,13 +28,13 @@ JobFit combines traditional keyword-based techniques with NLP and semantic simil
 
 The system is designed to:
 
-* Extract skills, education, experience, and other relevant information from an uploaded resume.
-* Compare resume content against a target job description.
-* Identify matching and missing skills and keywords.
-* Evaluate resume structure and section organization.
-* Calculate an overall resume-to-job match score.
-* Generate natural-language, actionable recommendations for improving the resume.
-* Provide users with information that can help them tailor their resume to a specific position.
+- Extract skills, education, experience, and other relevant information from an uploaded resume.
+- Compare resume content against a target job description.
+- Identify matching and missing skills and keywords.
+- Evaluate resume structure and section organization.
+- Calculate an overall resume-to-job match score.
+- Generate natural-language, actionable recommendations for improving the resume.
+- Provide users with information that can help them tailor their resume to a specific position.
 
 ### Data Handling
 
@@ -48,28 +48,28 @@ The application stores structured analysis results and extracted text only when 
 
 ### Resume Analysis
 
-* PDF resume upload
-* Text and layout extraction
-* Resume section detection
-* Skill and keyword extraction
-* Education and experience extraction
-* Resume structure analysis
+- PDF resume upload
+- Text and layout extraction
+- Resume section detection
+- Skill and keyword extraction
+- Education and experience extraction
+- Resume structure analysis
 
 ### Job Matching
 
-* Job description input
-* Keyword-based matching
-* TF-IDF similarity scoring
-* Semantic similarity analysis
-* Match score generation
-* Missing or underrepresented skill identification
+- Job description input
+- Keyword-based matching
+- TF-IDF similarity scoring
+- Semantic similarity analysis
+- Match score generation
+- Missing or underrepresented skill identification
 
 ### AI Feedback
 
-* Personalized resume recommendations
-* Actionable improvement suggestions
-* Role-specific feedback
-* Natural-language explanations of scoring results
+- Personalized resume recommendations
+- Actionable improvement suggestions
+- Role-specific feedback
+- Natural-language explanations of scoring results
 
 ---
 
@@ -118,50 +118,50 @@ The application stores structured analysis results and extracted text only when 
 
 ### Frontend
 
-* **React** — user interface
-* **Node.js** — JavaScript runtime and frontend tooling
-* **Vercel** — frontend deployment
+- **React** — user interface
+- **Node.js** — JavaScript runtime and frontend tooling
+- **Vercel** — frontend deployment
 
 ### Backend
 
-* **Python 3.11+**
-* **FastAPI** — REST API framework
-* **SQLAlchemy** — ORM
-* **Pydantic** — data validation and API schemas
-* **PyMuPDF** — PDF text and layout extraction
-* **spaCy** — NLP and entity extraction
-* **scikit-learn** — TF-IDF and similarity scoring
+- **Python 3.11+**
+- **FastAPI** — REST API framework
+- **SQLAlchemy** — ORM
+- **Pydantic** — data validation and API schemas
+- **PyMuPDF** — PDF text and layout extraction
+- **spaCy** — NLP and entity extraction
+- **scikit-learn** — TF-IDF and similarity scoring
 
 ### Semantic Analysis
 
-* **RoBERTa / sentence-transformers** — semantic similarity and embeddings
+- **RoBERTa / sentence-transformers** — semantic similarity and embeddings
 
 The final semantic-search implementation is still being evaluated.
 
 ### AI Feedback
 
-* **Anthropic API** — generates natural-language feedback from structured analysis and scoring results
+- **Anthropic API** — generates natural-language feedback from structured analysis and scoring results
 
 ### Database
 
-* **PostgreSQL** — relational database
-* **pgvector** — vector storage and similarity search
+- **PostgreSQL** — relational database
+- **pgvector** — vector storage and similarity search
 
 ### Authentication
 
 Authentication provider is currently being evaluated between:
 
-* Firebase Authentication
-* Supabase Auth
+- Firebase Authentication
+- Supabase Auth
 
 ### Infrastructure
 
-* **Docker** — containerization
-* **Docker Compose** — local multi-service development
-* **GitHub Actions** — continuous integration and deployment
-* **Vercel** — frontend hosting
-* **Railway / Supabase** — backend and database hosting
-* **Notion** — project planning and task tracking
+- **Docker** — containerization
+- **Docker Compose** — local multi-service development
+- **GitHub Actions** — continuous integration and deployment
+- **Vercel** — frontend hosting
+- **Railway / Supabase** — backend and database hosting
+- **Notion** — project planning and task tracking
 
 ---
 
@@ -178,14 +178,14 @@ Users provide:
 
 The system processes the resume and job description and produces:
 
-* Extracted resume information
-* Matching keywords
-* Missing keywords or skills
-* Keyword similarity score
-* Semantic similarity score
-* Structural analysis
-* Overall match score
-* Initial recommendations
+- Extracted resume information
+- Matching keywords
+- Missing keywords or skills
+- Keyword similarity score
+- Semantic similarity score
+- Structural analysis
+- Overall match score
+- Initial recommendations
 
 The Phase 1 implementation should establish the core resume-to-job analysis pipeline.
 
@@ -197,11 +197,11 @@ Users select a target role and analyze their resume against that role.
 
 The system will provide:
 
-* Role-specific recommendations
-* Resume improvement suggestions
-* Structural recommendations
-* Skill and keyword recommendations
-* Potentially AI-generated revised resume content
+- Role-specific recommendations
+- Resume improvement suggestions
+- Structural recommendations
+- Skill and keyword recommendations
+- Potentially AI-generated revised resume content
 
 Phase 2 is dependent on the successful completion of the Phase 1 analysis pipeline.
 
@@ -213,11 +213,11 @@ Phase 2 is dependent on the successful completion of the Phase 1 analysis pipeli
 
 The system could potentially:
 
-* Locate active job listings
-* Select appropriate positions
-* Use a revised resume
-* Populate application information
-* Submit applications automatically
+- Locate active job listings
+- Select appropriate positions
+- Use a revised resume
+- Populate application information
+- Submit applications automatically
 
 This phase is intentionally considered a stretch goal because automated job application workflows introduce significant engineering complexity as well as potential Terms of Service restrictions across job boards and ATS platforms.
 
@@ -284,12 +284,12 @@ jobfit/
 
 Install the following before starting development:
 
-* Git
-* Node.js 20+
-* Python 3.11+
-* Docker
-* Docker Compose
-* A PostgreSQL database or local PostgreSQL instance
+- Git
+- Node.js 20+
+- Python 3.11+
+- Docker
+- Docker Compose
+- A PostgreSQL database or local PostgreSQL instance
 
 ### Clone the Repository
 
@@ -302,6 +302,9 @@ cd jobfit
 
 ```bash
 cd backend
+
+# Create the local settings file, then fill in DATABASE_URL and the Supabase URLs.
+cp ../.env.example .env
 
 python -m venv venv
 
@@ -317,7 +320,7 @@ pip install -r requirements.txt
 Start the FastAPI server:
 
 ```bash
-uvicorn app.main:app --reload
+uvicorn main:app --reload
 ```
 
 The API will be available locally at:
@@ -350,41 +353,81 @@ http://localhost:5173
 
 ### Docker
 
-To run the project's services through Docker Compose:
+For Docker Desktop, run Supabase Local and configure the backend container to
+reach its ports through `host.docker.internal`:
 
 ```bash
-docker compose up --build
+cp backend/.env.docker.example backend/.env.docker
+supabase start
+supabase db reset
+docker compose up --build backend
 ```
 
-To stop the containers:
+`supabase db reset` resets the **local** Supabase database and applies the local
+migrations. Set `VOYAGE_API_KEY` to enable resume embeddings and `JSEARCH_API_KEY`
+to enable explicit live job searches. The API is available at `http://localhost:8000`; its interactive
+docs are at `http://localhost:8000/docs`. The Compose app uses the local
+Supabase Auth and database ports configured in `backend/.env.docker.example`.
+Use a development Supabase project, not production, for this test.
+
+To stop the backend container:
 
 ```bash
 docker compose down
 ```
 
+To start only the optional standalone PostgreSQL container (not used by the
+API):
+
+```bash
+docker compose --profile database-only up postgres
+```
+
+### Persist ingested jobs
+
+The ingestion command saves jobs to PostgreSQL by default. Apply migrations in
+timestamp order, through `20261102100000_job_embeddings.sql`.
+`supabase db reset` applies them to the local Supabase instance. Apply
+migrations to a hosted project only through that environment's approved
+deployment workflow; the `develop` branch is not linked to a Supabase project.
+
+Set `DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_JWKS_URL` in
+`backend/.env`. Use the connection string from Supabase's Database settings,
+including its SSL mode. Install backend requirements, then run:
+
+```bash
+cd backend
+python -m scripts.ingest_jobs --only ashby --limit 2
+```
+
+New and changed job descriptions are embedded during ingestion when
+`VOYAGE_API_KEY` is set. To generate embeddings for existing active postings
+that have no vector yet, run `python -m scripts.embed_jobs --limit 1000` from
+the `backend/` directory after applying the job embeddings migration.
+
+The small run is useful for checking the connection and saved rows before
+ingesting every configured company. The database connection must use a role
+that can write shared job rows despite row-level security. Keep that connection
+string on the backend only; never put it in the frontend. To export normalized
+jobs to JSONL instead, pass `--out jobs.jsonl`.
+
 ---
 
 ## Environment Variables
 
-Environment files should **never be committed to GitHub**.
+Files containing real credentials should **never be committed to GitHub**. Commit only sanitized `.env.example` templates with blank or placeholder values.
 
-Each service should provide an `.env.example` file containing the variables required for local development.
+Use `.env.example` as a safe template. Copy it to `backend/.env` when running the backend from the `backend/` directory, then fill in your own values. The real `.env` file is ignored by Git and must never be committed.
 
 ### Backend
 
-Example:
+The backend requires the database connection string and Supabase Auth URLs. Set `VOYAGE_API_KEY` to generate resume and job-post embeddings with Voyage-4-lite. When it is unset, resume uploads and job ingestion still work but embeddings are skipped. Set `JSEARCH_API_KEY` to enable the authenticated `GET /api/jobs/search` endpoint's optional live lookup; cached ATS search works without it.
 
-```env
-DATABASE_URL=
-
-ANTHROPIC_API_KEY=
-
-# Semantic embedding provider
-VOYAGE_API_KEY=
-
-# Authentication provider
-FIREBASE_PROJECT_ID=
+```bash
+cp .env.example backend/.env
 ```
+
+Get the database connection string from the Supabase project's **Connect** panel. Set `SUPABASE_URL` to the project URL and `SUPABASE_JWKS_URL` to its Auth JWKS endpoint (`<project-url>/auth/v1/.well-known/jwks.json`). Keep both Voyage and JSearch API keys in the backend environment; never put them in frontend code.
 
 ### Frontend
 
@@ -438,10 +481,10 @@ npm test
 
 Pull requests should automatically run:
 
-* Backend tests
-* Frontend tests
-* Linting
-* Basic build validation
+- Backend tests
+- Frontend tests
+- Linting
+- Basic build validation
 
 A pull request should not be merged when required CI checks fail.
 
@@ -528,18 +571,18 @@ The following architectural decisions are still being evaluated:
 
 ### Authentication
 
-* Firebase Authentication
-* Supabase Auth
+- Firebase Authentication
+- Supabase Auth
 
 ### Database Hosting
 
-* Supabase PostgreSQL
-* Railway PostgreSQL
+- Supabase PostgreSQL
+- Railway PostgreSQL
 
 ### Semantic Similarity
 
-* RoBERTa / sentence-transformers
-* VoyageAI embeddings
+- RoBERTa / sentence-transformers
+- VoyageAI embeddings
 
 ### Job Search
 
@@ -555,12 +598,12 @@ All team members are expected to follow the development workflow described above
 
 Before opening a Pull Request:
 
-* Ensure the application builds successfully.
-* Run relevant tests.
-* Verify that no secrets or `.env` files are included.
-* Keep commits focused and descriptive.
-* Update documentation when functionality changes.
-* Keep Pull Requests focused on a single feature or fix.
+- Ensure the application builds successfully.
+- Run relevant tests.
+- Verify that no secrets or `.env` files are included.
+- Keep commits focused and descriptive.
+- Update documentation when functionality changes.
+- Keep Pull Requests focused on a single feature or fix.
 
 All changes to `main` must go through a Pull Request.
 
@@ -568,12 +611,12 @@ All changes to `main` must go through a Pull Request.
 
 ## Team
 
-| Member | Role                      |
-| ------ | ------------------------- |
-| TBD    | Project Lead / Backend    |
-| TBD    | Frontend                  |
-| TBD    | NLP / Machine Learning    |
-| TBD    | Database / Infrastructure |
+| Member            | Role                      |
+| ----------------- | ------------------------- |
+| Bryan and Aidan   | Project Lead / Backend    |
+| Taj               | Frontend                  |
+| Gustavo and Bryan | NLP / Machine Learning    |
+| Quinn and Aidan   | Database / Infrastructure |
 
 Team roles may overlap depending on project requirements.
 

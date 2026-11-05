@@ -1,8 +1,8 @@
 # JobFit
 
-JobFit is an intelligent resume analyzer and job matching assistant designed to help job seekers understand how well their resume aligns with a target position.
+JobFit is an intelligent resume-scoring and job-recommendation platform designed to help job seekers understand how well their resumes align with real job postings.
 
-Users upload a resume and provide a target job description. JobFit analyzes the resume's content and structure, compares it against the requirements of the target position, and returns a match score along with actionable feedback for improving the resume.
+Users upload a resume and either provide a target job description or browse a centralized feed of job postings. JobFit analyzes the resume's content and structure, compares it against the requirements of the target position(s), and returns a match score along with actionable feedback for improving the resume.
 
 ## Table of Contents
 
@@ -24,12 +24,13 @@ Users upload a resume and provide a target job description. JobFit analyzes the 
 
 ## Overview
 
-JobFit combines traditional keyword-based techniques with NLP and semantic similarity methods to evaluate the alignment between a resume and a target job description.
+JobFit combines traditional keyword-based techniques with NLP and semantic similarity methods to evaluate the alignment between a resume and job postings. Rather than comparing a resume against a single job description one time, JobFit also ranks the resume against a centralized database of postings, so users can discover roles they are a strong fit for.
 
 The system is designed to:
 
 - Extract skills, education, experience, and other relevant information from an uploaded resume.
 - Compare resume content against a target job description.
+- Rank the resume against a centralized set of job postings and recommend the best matches.
 - Identify matching and missing skills and keywords.
 - Evaluate resume structure and section organization.
 - Calculate an overall resume-to-job match score.
@@ -38,7 +39,7 @@ The system is designed to:
 
 ### Data Handling
 
-Resume PDF files are processed in memory and are not persisted as uploaded documents.
+Resume PDF files are processed in memory and are not persisted as uploaded documents. JobFit does not use any cloud file or object storage for resumes.
 
 The application stores structured analysis results and extracted text only when required by the application's functionality and data model.
 
@@ -57,12 +58,20 @@ The application stores structured analysis results and extracted text only when 
 
 ### Job Matching
 
-- Job description input
+- Job description input (paste text or select a predefined target career field)
 - Keyword-based matching
 - TF-IDF similarity scoring
 - Semantic similarity analysis
 - Match score generation
 - Missing or underrepresented skill identification
+
+### Job Hub and Recommendations
+
+* Centralized job postings ingested from Greenhouse, Lever, and Ashby
+* Resume-to-all-jobs ranking using pgvector similarity search
+* Job feed sorted by match score
+* Saved jobs
+* Stored match results per job
 
 ### AI Feedback
 
@@ -70,6 +79,11 @@ The application stores structured analysis results and extracted text only when 
 - Actionable improvement suggestions
 - Role-specific feedback
 - Natural-language explanations of scoring results
+
+### Accounts
+
+* Registration and login through Supabase Auth
+* Saved jobs and match history tied to the user account
 
 ---
 
@@ -79,6 +93,7 @@ The application stores structured analysis results and extracted text only when 
                          ┌─────────────────────┐
                          │       React         │
                          │      Frontend       │
+                         │ (job feed + reports)│
                          └──────────┬──────────┘
                                     │
                               HTTP / REST
@@ -89,28 +104,32 @@ The application stores structured analysis results and extracted text only when 
                          │       Backend       │
                          └──────────┬──────────┘
                                     │
-              ┌─────────────────────┼─────────────────────┐
-              │                     │                     │
-              ▼                     ▼                     ▼
-       ┌─────────────┐       ┌──────────────┐      ┌─────────────┐
-       │   PyMuPDF   │       │   NLP / ML   │      │   AI API    │
-       │ PDF Parsing │       │   Pipeline   │      │  Feedback   │
-       └─────────────┘       └──────┬───────┘      └─────────────┘
-                                    │
-                           ┌────────┴────────┐
-                           │                 │
-                           ▼                 ▼
-                    ┌─────────────┐   ┌─────────────┐
-                    │ scikit-learn│   │   Semantic  │
-                    │   TF-IDF    │   │  Embeddings │
-                    └─────────────┘   └─────────────┘
-                                    │
-                                    ▼
-                           ┌─────────────────┐
-                           │   PostgreSQL    │
-                           │    + pgvector   │
-                           └─────────────────┘
+      ┌──────────────┬──────────────┼──────────────┬──────────────┐
+      │              │              │              │              │
+      ▼              ▼              ▼              ▼              ▼
+┌───────────┐  ┌───────────┐  ┌────────────┐  ┌──────────┐  ┌───────────┐
+│  PyMuPDF  │  │ NLP / ML  │  │  Ranking   │  │  AI API  │  │ Supabase  │
+│    PDF    │  │ Pipeline  │  │  Service   │  │ Feedback │  │   Auth    │
+│  Parsing  │  │           │  │            │  │          │  │           │
+└───────────┘  └─────┬─────┘  └─────┬──────┘  └──────────┘  └───────────┘
+                     │              │
+            ┌────────┴────────┐     │
+            │                 │     │
+            ▼                 ▼     ▼
+     ┌─────────────┐   ┌─────────────┐
+     │ scikit-learn│   │   Semantic  │
+     │   TF-IDF    │   │  Embeddings │
+     └─────────────┘   └──────┬──────┘
+                              │
+                              ▼
+                     ┌─────────────────┐        ┌────────────────────┐
+                     │   PostgreSQL    │◀───────│   Job Ingestion    │
+                     │    + pgvector   │        │ Greenhouse / Lever │
+                     └─────────────────┘        │      / Ashby       │
+                                                └────────────────────┘
 ```
+
+Resumes are parsed in memory by the backend. Only the extracted structured data and embeddings needed by the application are written to PostgreSQL.
 
 ---
 
@@ -149,10 +168,11 @@ The final semantic-search implementation is still being evaluated.
 
 ### Authentication
 
-Authentication provider is currently being evaluated between:
+* **Supabase Auth** — user registration, login, and JWT-based session verification
 
-- Firebase Authentication
-- Supabase Auth
+### Job Data Sources
+
+- **Greenhouse, Lever, and Ashby job board APIs** — source of job postings for the job hub
 
 ### Infrastructure
 
@@ -191,16 +211,18 @@ The Phase 1 implementation should establish the core resume-to-job analysis pipe
 
 ---
 
-### Phase 2 — Resume Analysis & Revision
+### Phase 2 — Job Hub & Recommendations
 
-Users select a target role and analyze their resume against that role.
+Users move from analyzing a single job description to discovering jobs.
 
 The system will provide:
 
+- Ingestion of job postings from Greenhouse, Lever, and Ashby into the database
+- Ranking of a user's resume against all stored jobs using pgvector similarity search
+- A job feed ordered by match score
+- Saved jobs and stored match results
 - Role-specific recommendations
-- Resume improvement suggestions
-- Structural recommendations
-- Skill and keyword recommendations
+- Resume improvement, structural, skill, and keyword suggestions
 - Potentially AI-generated revised resume content
 
 Phase 2 is dependent on the successful completion of the Phase 1 analysis pipeline.
@@ -219,7 +241,7 @@ The system could potentially:
 - Populate application information
 - Submit applications automatically
 
-This phase is intentionally considered a stretch goal because automated job application workflows introduce significant engineering complexity as well as potential Terms of Service restrictions across job boards and ATS platforms.
+This phase is intentionally treated as a stretch goal because automated job application workflows introduce significant engineering complexity and potential Terms of Service restrictions across job boards and ATS platforms.
 
 Phase 3 is **not required for the S1–S7 prototype deliverable**.
 
@@ -233,7 +255,7 @@ jobfit/
 ├── frontend/                       # React application
 │   ├── src/
 │   │   ├── components/             # Reusable UI components
-│   │   ├── pages/                  # Application pages
+│   │   ├── pages/                  # Application pages (job feed, upload, results)
 │   │   ├── hooks/                  # Custom React hooks
 │   │   ├── services/               # API/client services
 │   │   └── context/                # React context/providers
@@ -242,21 +264,78 @@ jobfit/
 │
 ├── backend/                        # FastAPI application
 │   ├── app/
-│   │   ├── api/                    # API route handlers
-│   │   ├── auth/                   # Authentication logic
-│   │   ├── db/                     # Database configuration
-│   │   ├── models/                 # SQLAlchemy models
-│   │   ├── schemas/                # Pydantic schemas
-│   │   ├── services/               # Application/business logic
-│   │   │   ├── pdf_analyzer.py
+│   │   ├── __init__.py
+│   │   ├── main.py                 # FastAPI entry point
+│   │   ├── config.py               # Settings / environment configuration
+│   │   │
+│   │   ├── auth/
+│   │   │   └── dependencies.py     # Supabase JWT verification
+│   │   │
+│   │   ├── users/
+│   │   │   ├── router.py
+│   │   │   ├── schemas.py
+│   │   │   └── models.py
+│   │   │
+│   │   ├── resumes/
+│   │   │   ├── __init__.py
+│   │   │   ├── router.py           # PDF upload endpoint
+│   │   │   ├── schemas.py
+│   │   │   ├── service.py
+│   │   │   ├── models.py           # Extracted resume data + embedding
+│   │   │   ├── parser.py           # PyMuPDF text and layout extraction
+│   │   │   └── sections.py         # Resume section detection
+│   │   │
+│   │   ├── jobs/
+│   │   │   ├── router.py           # Job feed, saved jobs
+│   │   │   ├── schemas.py
+│   │   │   ├── service.py
+│   │   │   ├── models.py           # job, company, saved_job
+│   │   │   └── ranking.py          # pgvector similarity search across jobs
+│   │   │
+│   │   ├── ingestion/
+│   │   │   ├── service.py
+│   │   │   ├── normalizer.py       # Maps provider payloads to the job model
+│   │   │   └── providers/
+│   │   │       ├── greenhouse.py
+│   │   │       ├── lever.py
+│   │   │       └── ashby.py
+│   │   │
+│   │   ├── analysis/
+│   │   │   ├── router.py           # Analyze resume against a job description
+│   │   │   ├── schemas.py
+│   │   │   ├── service.py          # Orchestrates the analysis pipeline
+│   │   │   ├── models.py           # match_result
 │   │   │   ├── nlp_analyzer.py
 │   │   │   ├── structure_analyzer.py
-│   │   │   ├── matcher.py
-│   │   │   └── feedback.py
-│   │   └── main.py                 # FastAPI entry point
+│   │   │   ├── matcher.py          # TF-IDF + semantic similarity
+│   │   │   ├── embeddings.py
+│   │   │   └── feedback.py         # Anthropic API
+│   │   │
+│   │   └── database/
+│   │       ├── base.py
+│   │       └── session.py
 │   │
-│   ├── tests/                      # Backend tests
+│   ├── scripts/
+│   │   ├── __init__.py
+│   │   ├── inspect_resume.py       # Inspect resume parsing output
+│   │   └── ingest_jobs.py          # Fetches and stores job postings
+│   │
+│   ├── tests/                      # Mirrors the app/ domains
+│   │   ├── auth/
+│   │   ├── resumes/
+│   │   │   ├── conftest.py
+│   │   │   ├── test_pipeline.py
+│   │   │   ├── test_router.py
+│   │   │   └── test_sections.py
+│   │   ├── jobs/
+│   │   ├── ingestion/
+│   │   └── analysis/
+│   │
+│   ├── migrations/                 # Alembic database migrations
+│   ├── Dockerfile
+│   ├── pytest.ini
 │   ├── requirements.txt
+│   ├── requirements-dev.txt
 │   └── README.md
 │
 ├── docs/                           # Project documentation
@@ -271,10 +350,24 @@ jobfit/
 │       ├── backend.yml             # Backend CI
 │       └── frontend.yml            # Frontend CI
 │
+├── .env.example
 ├── .gitignore
 ├── docker-compose.yml
 └── README.md
 ```
+
+### Backend Organization
+
+The backend is organized by domain rather than by layer. Each folder under `backend/app/` owns everything for one part of the application, so a feature branch such as `feature/resume-upload` mostly stays inside `resumes/`.
+
+A domain typically contains:
+
+* `router.py` — FastAPI route handlers
+* `schemas.py` — Pydantic request and response models
+* `service.py` — business logic
+* `models.py` — SQLAlchemy tables for that domain
+
+Shared database setup (`Base`, sessions) lives in `database/`. Authentication is handled by Supabase, so `auth/` only verifies the JWT and exposes the current user to routes. Database changes go through Alembic migrations in `migrations/`.
 
 ---
 
@@ -289,7 +382,8 @@ Install the following before starting development:
 - Python 3.11+
 - Docker
 - Docker Compose
-- A PostgreSQL database or local PostgreSQL instance
+- A PostgreSQL database (with the pgvector extension) or a local PostgreSQL instance
+- A Supabase project for authentication
 
 ### Clone the Repository
 
@@ -315,6 +409,8 @@ source venv/bin/activate
 venv\Scripts\activate
 
 pip install -r requirements.txt
+pip install -r requirements-dev.txt   # testing and development tools
+python -m spacy download en_core_web_sm
 ```
 
 Start the FastAPI server:
@@ -334,6 +430,17 @@ FastAPI's interactive API documentation will be available at:
 ```text
 http://localhost:8000/docs
 ```
+
+### Loading Job Postings
+
+To populate the job hub, run the ingestion script. It pulls postings from the Greenhouse, Lever, and Ashby APIs, generates embeddings, and stores them in PostgreSQL.
+
+```bash
+cd backend
+python -m scripts.ingest_jobs
+```
+
+The script can be run manually during development. How often it runs in production is still an open decision (see [Open Decisions](#open-decisions)).
 
 ### Frontend Setup
 
@@ -436,16 +543,10 @@ Example:
 ```env
 VITE_API_BASE_URL=
 
-# Authentication configuration
-VITE_FIREBASE_API_KEY=
-VITE_FIREBASE_AUTH_DOMAIN=
-VITE_FIREBASE_PROJECT_ID=
-VITE_FIREBASE_STORAGE_BUCKET=
-VITE_FIREBASE_MESSAGING_SENDER_ID=
-VITE_FIREBASE_APP_ID=
+# Authentication (Supabase)
+VITE_SUPABASE_URL=
+VITE_SUPABASE_ANON_KEY=
 ```
-
-The exact authentication variables will depend on whether Firebase Authentication or Supabase Auth is selected.
 
 > Never commit `.env` files, API keys, service-account credentials, database passwords, or other secrets.
 
@@ -455,6 +556,8 @@ The exact authentication variables will depend on whether Firebase Authenticatio
 
 ### Backend
 
+Backend tests are organized by domain under `backend/tests/`, mirroring `backend/app/`. Pytest settings live in `backend/pytest.ini`, and test dependencies are in `requirements-dev.txt`.
+
 Run all backend tests:
 
 ```bash
@@ -462,10 +565,16 @@ cd backend
 pytest
 ```
 
-Run a specific test:
+Run the tests for one domain:
 
 ```bash
-pytest tests/test_matcher.py
+pytest tests/resumes
+```
+
+Run a specific test file:
+
+```bash
+pytest tests/analysis/test_matcher.py
 ```
 
 ### Frontend
@@ -501,11 +610,15 @@ main
   │
   └── develop
        ├── feature/authentication
+       ├── feature/database-schema
        ├── feature/resume-parser
        ├── feature/job-matching
-       ├── feature/dashboard
+       ├── feature/job-ingestion
+       ├── feature/job-feed
        └── fix/pdf-parser
 ```
+
+`feature/database-schema` is the branch for database design work. It covers the SQLAlchemy `models.py` files in each domain, the shared setup in `backend/app/database/`, the Alembic configuration and migrations in `backend/migrations/`, and the ER diagram in `docs/architecture/`. Other features depend on these tables, so open a small Pull Request early and merge it into `develop` before the dependent branches go too far.
 
 ### Branch Naming
 
@@ -557,6 +670,9 @@ Use descriptive commit messages:
 ```text
 feat: add resume PDF upload
 feat: implement TF-IDF job matching
+feat: add Greenhouse job ingestion
+feat: add pgvector job ranking
+feat: add SQLAlchemy models and initial Alembic migration
 fix: handle malformed resume PDFs
 test: add matcher unit tests
 docs: update API documentation
@@ -569,11 +685,6 @@ refactor: separate NLP analysis service
 
 The following architectural decisions are still being evaluated:
 
-### Authentication
-
-- Firebase Authentication
-- Supabase Auth
-
 ### Database Hosting
 
 - Supabase PostgreSQL
@@ -584,11 +695,11 @@ The following architectural decisions are still being evaluated:
 - RoBERTa / sentence-transformers
 - VoyageAI embeddings
 
-### Job Search
+### Job Ingestion Schedule
 
-The initial prototype will focus on matching a resume against a user-provided job description.
-
-External job-board integration may be considered in a later phase.
+* Manual runs of the ingestion script
+* Scheduled GitHub Actions workflow
+* Triggered from a FastAPI endpoint
 
 ---
 
@@ -611,12 +722,13 @@ All changes to `main` must go through a Pull Request.
 
 ## Team
 
-| Member            | Role                      |
-| ----------------- | ------------------------- |
-| Bryan and Aidan   | Project Lead / Backend    |
-| Taj               | Frontend                  |
-| Gustavo and Bryan | NLP / Machine Learning    |
-| Quinn and Aidan   | Database / Infrastructure |
+| Member       | Role                         |
+| ------------ | ---------------------------- |
+| Bryan        | Backend / API routes / NLP   |
+| Quinn Nguyen | Database                     |
+| Aidan Ross   | Database / Integration       |
+| Taj Raysun   | Frontend                     |
+| Gustavo      | ML / NLP                     |
 
 Team roles may overlap depending on project requirements.
 

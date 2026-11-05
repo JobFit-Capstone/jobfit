@@ -1,7 +1,11 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from config.settings import settings
+from database.session import sync_engine
 from routers.resume_router import router as resumes_router
 from routers.job_router import router as jobs_router
 
@@ -21,6 +25,41 @@ app.add_middleware(
 app.include_router(resumes_router)
 app.include_router(jobs_router)
 
+# Tables and columns used by resume uploads, job search, and embeddings.
+# Each SELECT checks the schema without loading any user data.
+REQUIRED_SCHEMA = {
+    "profiles": "id, full_name, email, created_at",
+    "resumes": "id, user_id, file_name, raw_text, created_at",
+    "resume_sections": "id, resume_id, section_type, content, sort_order",
+    "skills": "id, name",
+    "resume_skills": "resume_id, skill_id",
+    "job_sources": "id, name",
+    "companies": "id, name, ats, board_token, created_at",
+    "jobs": (
+        "id, user_id, source_id, company_id, source_job_id, title, description, "
+        "description_html, description_sections, location, is_remote, department, "
+        "employment_type, salary_text, apply_url, posting_url, posted_at, "
+        "source_updated_at, content_hash, is_active, first_seen_at, last_seen_at, "
+        "created_at, expires_at, search_tsv"
+    ),
+    "job_source_links": (
+        "job_id, source, external_id, source_company_slug, publisher, apply_url, "
+        "canonical_url, is_direct, posted_at, expires_at, is_active, last_seen"
+    ),
+    "search_queries": (
+        "query_key, params, status, claimed_at, last_fetched_at, retry_after, "
+        "result_count, created_at"
+    ),
+    "search_query_results": "query_key, job_id, rank",
+    "api_usage": "month, provider, request_count",
+    "embeddings": "id, resume_id, job_id, model, embedding, content_hash, created_at",
+}
+
+SCHEMA_CHECK_SQL = text(" UNION ALL ".join(
+    f"SELECT 1 FROM (SELECT {columns} FROM public.{table} LIMIT 0) AS schema_check"
+    for table, columns in REQUIRED_SCHEMA.items()
+))
+
 
 @app.get("/")
 def root():
@@ -29,4 +68,21 @@ def root():
 
 @app.get("/health")
 def health_check():
-    return {"status": "healthy"}
+    database_connected = False
+    try:
+        with sync_engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+            database_connected = True
+            connection.execute(SCHEMA_CHECK_SQL)
+    except SQLAlchemyError:
+        # Keep connection credentials and raw SQL errors out of this public response.
+        return JSONResponse(status_code=503, content={
+            "status": "unhealthy",
+            "database": "ok" if database_connected else "unavailable",
+            "schema": "unavailable" if database_connected else "not_checked",
+            "message": (
+                "Database schema check failed. Verify required migrations and permissions."
+                if database_connected else "Could not connect to the database."
+            ),
+        })
+    return {"status": "healthy", "database": "ok", "schema": "ok"}

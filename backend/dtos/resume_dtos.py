@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -24,6 +25,16 @@ class ResumeUploadResponse(BaseModel):
     page_count: int
     word_count: int
     parsed_resume: ParsedResume
+
+
+class ResumeListItem(BaseModel):
+    resume_id: UUID
+    filename: str | None
+    created_at: datetime
+
+
+class ResumeListResponse(BaseModel):
+    items: list[ResumeListItem]
 
 #  id, filename, sections, skills: [{name, category}], structure_score, structure_checks, general_feedback, suggested_roles, created_at. 
 

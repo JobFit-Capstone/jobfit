@@ -33,7 +33,7 @@ export default function LoginPage() {
     setPending(true)
     try {
       await signIn(email.trim(), password)
-      navigate('/upload', { replace: true })
+      navigate('/', { replace: true })
     } catch (error) {
       setFormError(errorMessage(error))
       setPending(false)

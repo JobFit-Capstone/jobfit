@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom'
 import ResumeSummary from '../components/ResumeSummary'
 import { ErrorMessage, SLOW_SERVER_MESSAGE } from '../components/StatusMessage'
 import { useSlowRequest } from '../hooks/useSlowRequest'
+import { useAuth } from '../context/AuthContext'
 import { uploadResume } from '../services/api'
 import { saveLastResume } from '../services/lastResume'
-import type { ResumeResponse } from '../types/api'
+import type { ResumeUploadResponse } from '../types/api'
 import { errorMessage } from '../utils/validation'
 
 const MAX_BYTES = 5 * 1024 * 1024
@@ -26,6 +27,7 @@ function rejectionReason(file: File): string | null {
 }
 
 export default function UploadPage() {
+  const { session } = useAuth()
   const inputRef = useRef<HTMLInputElement>(null)
   const [status, setStatus] = useState<Status>('idle')
   const [file, setFile] = useState<File | null>(null)
@@ -33,7 +35,7 @@ export default function UploadPage() {
   const [dragging, setDragging] = useState(false)
   const [progress, setProgress] = useState(0)
   const [uploadError, setUploadError] = useState<string | null>(null)
-  const [result, setResult] = useState<ResumeResponse | null>(null)
+  const [result, setResult] = useState<ResumeUploadResponse | null>(null)
   const slow = useSlowRequest(status === 'uploading')
 
   function selectFiles(files: FileList | null) {
@@ -63,13 +65,14 @@ export default function UploadPage() {
   }
 
   async function upload() {
-    if (!file) return
+    const userId = session?.user.id
+    if (!file || !userId) return
     setStatus('uploading')
     setProgress(0)
     setUploadError(null)
     try {
       const resume = await uploadResume(file, setProgress)
-      saveLastResume({ id: resume.id, filename: resume.filename })
+      saveLastResume(userId, { id: resume.resume_id, filename: resume.filename ?? file.name })
       setResult(resume)
       setStatus('success')
     } catch (error) {
@@ -94,8 +97,8 @@ export default function UploadPage() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold">Resume analysis</h1>
-            <p className="mt-1 text-gray-600">{result.filename}</p>
+            <h1 className="text-2xl font-semibold">Resume parsed</h1>
+            <p className="mt-1 text-gray-600">{result.filename ?? file?.name}</p>
           </div>
           <div className="flex gap-2">
             <button

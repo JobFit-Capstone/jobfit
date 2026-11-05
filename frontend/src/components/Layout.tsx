@@ -1,17 +1,25 @@
-import { Link, NavLink, Outlet } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { Link, NavLink, Outlet } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import { ProfileDropdown } from "./ProfileDropdown";
 
 const navItems = [
-  { to: '/upload', label: 'Upload' },
-  { to: '/analyze', label: 'Analyze' },
-  { to: '/jobs', label: 'Jobs' },
-  { to: '/saved', label: 'Saved' },
-  { to: '/history', label: 'History' },
-]
+  { to: "/jobs", label: "Jobs" },
+  { to: "/analyze", label: "Analyze" },
+  { to: "/saved", label: "Saved" },
+  { to: "/history", label: "History" },
+  { to: "/upload", label: "Upload" },
+];
 
 export default function Layout() {
-  const { signOut } = useAuth()
-
+  const { session, signOut } = useAuth();
+  const authUser = session?.user;
+  const name =
+    (typeof authUser?.user_metadata?.full_name === "string" &&
+      authUser.user_metadata.full_name) ||
+    (typeof authUser?.user_metadata?.name === "string" &&
+      authUser.user_metadata.name) ||
+    authUser?.email?.split("@")[0] ||
+    "Account";
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900">
       <header className="border-b border-gray-200 bg-white">
@@ -25,25 +33,30 @@ export default function Layout() {
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
-                  isActive ? 'font-semibold text-gray-900' : 'text-gray-500 hover:text-gray-900'
+                  isActive
+                    ? "font-semibold text-gray-900"
+                    : "text-gray-500 hover:text-gray-900"
                 }
               >
                 {item.label}
               </NavLink>
             ))}
           </nav>
-          <button
-            type="button"
-            onClick={() => signOut()}
-            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-100"
-          >
-            Sign out
-          </button>
+          {authUser && (
+            <ProfileDropdown
+              user={{
+                id: authUser.id,
+                name,
+                email: authUser.email ?? "",
+              }}
+              onLogout={() => void signOut()}
+            />
+          )}
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-8">
         <Outlet />
       </main>
     </div>
-  )
+  );
 }

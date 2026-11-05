@@ -1,11 +1,28 @@
 from uuid import UUID
 
 from auth.dependencies import get_current_profile_id
-from dtos.resume_dtos import ResumeUploadResponse
+from dtos.resume_dtos import ResumeListItem, ResumeListResponse, ResumeUploadResponse
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from repositories.resume_repository import ResumeRepository, resume_repository
 from services.resume_service import MAX_UPLOAD_BYTES, ResumeService, resume_service
 
 router = APIRouter(prefix="/api/resumes", tags=["resumes"])
+
+
+@router.get("", response_model=ResumeListResponse)
+async def list_resumes(
+    profile_id: UUID = Depends(get_current_profile_id),
+    repository: ResumeRepository = Depends(resume_repository),
+) -> ResumeListResponse:
+    resumes = await repository.get_resumes_by_user(profile_id)
+    return ResumeListResponse(items=[
+        ResumeListItem(
+            resume_id=resume.id,
+            filename=resume.file_name,
+            created_at=resume.created_at,
+        )
+        for resume in resumes
+    ])
 
 
 @router.post(

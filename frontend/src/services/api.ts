@@ -1,16 +1,25 @@
 import { mockAnalysis } from '../mocks/analysis'
 import { mockProfile } from '../mocks/profile'
 import { mockResume } from '../mocks/resume'
-import type { AnalysisResponse, Profile, ResumeResponse } from '../types/api'
+import type {
+  AnalysisResponse,
+  JobSearchResponse,
+  Profile,
+  ResumeListResponse,
+  ResumeResponse,
+  ResumeUploadResponse,
+} from '../types/api'
 import { supabase } from './supabase'
 
-// While true, every call below returns a fixture from src/mocks instead of hitting the backend.
+// Keep fixtures for API areas that do not have backend routes yet.
 export const USE_MOCKS = true
 
 // Simulated latency for mock responses, so loading states are visible.
 const MOCK_DELAY_MS = 700
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL
+// Use the local FastAPI port during development unless an API URL is configured.
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8000' : '')
 
 export class ApiError extends Error {
   status: number
@@ -91,32 +100,44 @@ async function uploadWithProgress<T>(path: string, form: FormData, onProgress: (
   })
 }
 
-function mockUpload<T>(data: T, onProgress: (percent: number) => void): Promise<T> {
-  return new Promise((resolve) => {
-    let percent = 0
-    const timer = setInterval(() => {
-      percent += 10
-      onProgress(percent)
-      if (percent >= 100) {
-        clearInterval(timer)
-        resolve(structuredClone(data))
-      }
-    }, 150)
-  })
+// Resume upload always calls FastAPI; USE_MOCKS only applies to endpoints without backend routes.
+export function uploadResume(file: File, onProgress: (percent: number) => void): Promise<ResumeUploadResponse> {
+  const form = new FormData()
+  const pdfFile = file.type === 'application/pdf'
+    ? file
+    : new File([file], file.name, { type: 'application/pdf' })
+  form.append('file', pdfFile, file.name)
+  return uploadWithProgress<ResumeUploadResponse>('/api/resumes/upload', form, onProgress)
 }
 
-// Endpoint paths are placeholders until the backend confirms them.
+export interface JobSearchParams {
+  query: string
+  location?: string
+  remote?: boolean
+  datePosted?: 'all' | 'today' | '3days' | 'week' | 'month'
+  employmentType?: '' | 'fulltime' | 'parttime' | 'contractor' | 'intern'
+  page?: number
+  live?: boolean
+}
 
-export function uploadResume(file: File, onProgress: (percent: number) => void): Promise<ResumeResponse> {
-  if (USE_MOCKS) return mockUpload({ ...mockResume, filename: file.name }, onProgress)
-  const form = new FormData()
-  form.append('file', file)
-  return uploadWithProgress<ResumeResponse>('/api/resumes/upload', form, onProgress)
+export function searchJobs(params: JobSearchParams): Promise<JobSearchResponse> {
+  const query = new URLSearchParams({ q: params.query, page: String(params.page ?? 1) })
+  if (params.location) query.set('location', params.location)
+  if (params.remote !== undefined) query.set('remote', String(params.remote))
+  if (params.datePosted) query.set('date_posted', params.datePosted)
+  if (params.employmentType) query.set('employment_type', params.employmentType)
+  if (params.live) query.set('live', 'true')
+
+  return request<JobSearchResponse>(`/api/jobs/search?${query.toString()}`)
 }
 
 export function getResume(id: string): Promise<ResumeResponse> {
   if (USE_MOCKS) return mock(mockResume)
   return request<ResumeResponse>(`/api/resumes/${id}`)
+}
+
+export function getResumes(): Promise<ResumeListResponse> {
+  return request<ResumeListResponse>('/api/resumes')
 }
 
 export function getAnalysis(id: string): Promise<AnalysisResponse> {

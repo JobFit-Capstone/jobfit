@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react'
-import type { ResumeResponse, Skill } from '../types/api'
-import FeedbackList from './FeedbackList'
-import ScoreMeter from './ScoreMeter'
+import type { ResumeUploadResponse } from '../types/api'
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -12,87 +10,68 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function groupByCategory(skills: Skill[]): [string, string[]][] {
-  const groups = new Map<string, string[]>()
-  for (const skill of skills) {
-    const names = groups.get(skill.category) ?? []
-    names.push(skill.name)
-    groups.set(skill.category, names)
-  }
-  return [...groups.entries()]
-}
+export default function ResumeSummary({ resume }: { resume: ResumeUploadResponse }) {
+  const parsed = resume.parsed_resume
+  const sections = Object.entries(parsed.sections)
+  const skills = Object.entries(parsed.skills)
 
-export default function ResumeSummary({ resume }: { resume: ResumeResponse }) {
   return (
     <div className="space-y-5">
-      <Card title="Structure score">
-        <ScoreMeter
-          label="Overall structure"
-          score={resume.structure_score}
-          description="How well your resume follows standard formatting and section conventions."
-        />
-        <ul className="mt-4 divide-y divide-gray-100">
-          {resume.structure_checks.map((check) => (
-            <li key={check.name} className="flex items-center justify-between gap-4 py-2 text-sm">
-              <span className="flex items-center gap-2">
-                <span
-                  aria-label={check.passed ? 'Passed' : 'Failed'}
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                    check.passed ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-                  }`}
-                >
-                  {check.passed ? '✓' : '✗'}
-                </span>
-                {check.name}
-              </span>
-              <span className={`shrink-0 ${check.passed ? 'text-gray-600' : 'text-gray-400'}`}>
-                +{check.points} pts
-              </span>
-            </li>
-          ))}
-        </ul>
+      <Card title="Parsing summary">
+        <p className="text-sm text-gray-600">
+          {resume.page_count} {resume.page_count === 1 ? 'page' : 'pages'} · {resume.word_count} words detected
+        </p>
       </Card>
 
-      <div className="grid gap-5 md:grid-cols-2">
-        <Card title="Detected sections">
-          <div className="flex flex-wrap gap-2">
-            {resume.sections.map((section) => (
-              <span key={section} className="rounded-full bg-gray-100 px-3 py-1 text-sm text-gray-800">
-                {section}
-              </span>
-            ))}
-          </div>
-        </Card>
-
-        <Card title="Suggested roles">
-          <ul className="list-inside list-disc space-y-1 text-sm text-gray-800">
-            {resume.suggested_roles.map((role) => (
-              <li key={role}>{role}</li>
-            ))}
+      {sections.map(([section, lines]) => (
+        <Card key={section} title={section}>
+          <ul className="space-y-1 text-sm text-gray-700">
+            {lines.map((line, index) => <li key={`${section}-${index}`}>{line}</li>)}
           </ul>
         </Card>
-      </div>
+      ))}
 
-      <Card title={`Skills (${resume.skills.length})`}>
+      <Card title="Detected skills">
         <div className="space-y-3">
-          {groupByCategory(resume.skills).map(([category, names]) => (
+          {skills.map(([category, names]) => (
             <div key={category}>
-              <h3 className="mb-1.5 text-sm font-medium text-gray-600">{category}</h3>
+              <h3 className="mb-1.5 text-sm font-medium capitalize text-gray-600">{category}</h3>
               <div className="flex flex-wrap gap-2">
-                {names.map((name) => (
-                  <span key={name} className="rounded-md border border-gray-200 px-2.5 py-1 text-sm">
-                    {name}
-                  </span>
-                ))}
+                {names.map((name) => <span key={name} className="rounded-md border border-gray-200 px-2.5 py-1 text-sm">{name}</span>)}
               </div>
             </div>
           ))}
         </div>
       </Card>
 
-      <Card title="Feedback">
-        <FeedbackList items={resume.general_feedback} />
-      </Card>
+      {parsed.projects.length > 0 && (
+        <Card title="Projects">
+          <div className="space-y-4">
+            {parsed.projects.map((project, index) => (
+              <div key={`${project.title}-${index}`}>
+                <h3 className="font-medium">{project.title}</h3>
+                {project.stack_raw && <p className="text-sm text-gray-600">{project.stack_raw}</p>}
+                <ul className="mt-1 list-inside list-disc space-y-1 text-sm text-gray-700">
+                  {project.bullets.map((bullet, bulletIndex) => <li key={bulletIndex}>{bullet}</li>)}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {(parsed.education.length > 0 || parsed.experience.length > 0) && (
+        <div className="grid gap-5 md:grid-cols-2">
+          {parsed.education.length > 0 && <Card title="Education"><ul className="space-y-1 text-sm text-gray-700">{parsed.education.map((item, index) => <li key={index}>{item}</li>)}</ul></Card>}
+          {parsed.experience.length > 0 && <Card title="Experience"><ul className="space-y-1 text-sm text-gray-700">{parsed.experience.map((item, index) => <li key={index}>{item}</li>)}</ul></Card>}
+        </div>
+      )}
+
+      {sections.length === 0 && skills.length === 0 && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          The upload succeeded, but no resume sections or skills were detected.
+        </p>
+      )}
     </div>
   )
 }

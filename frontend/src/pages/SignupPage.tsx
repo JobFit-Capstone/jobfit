@@ -53,7 +53,7 @@ export default function SignupPage() {
         setConfirmationSentTo(email.trim())
         setPending(false)
       } else {
-        navigate('/upload', { replace: true })
+        navigate('/', { replace: true })
       }
     } catch (error) {
       setFormError(errorMessage(error))

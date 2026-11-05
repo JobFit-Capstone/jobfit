@@ -1,51 +1,108 @@
 // Response types for the FastAPI backend. Keep these in sync with its Pydantic schemas.
 
 export interface Skill {
-  name: string
-  category: string
+  name: string;
+  category: string;
 }
 
 export interface FeedbackItem {
-  type: string
-  severity: 'high' | 'medium' | 'low'
-  message: string
+  type: string;
+  severity: "high" | "medium" | "low";
+  message: string;
 }
 
 export interface StructureCheck {
-  name: string
-  passed: boolean
-  points: number
+  name: string;
+  passed: boolean;
+  points: number;
 }
 
 export interface ResumeResponse {
-  id: string
-  filename: string
-  sections: string[]
-  skills: Skill[]
-  structure_score: number
-  structure_checks: StructureCheck[]
-  general_feedback: FeedbackItem[]
-  suggested_roles: string[]
-  created_at: string
+  id: string;
+  filename: string;
+  sections: string[];
+  skills: Skill[];
+  structure_score: number;
+  structure_checks: StructureCheck[];
+  general_feedback: FeedbackItem[];
+  suggested_roles: string[];
+  created_at: string;
+}
+
+export interface ParsedResume {
+  text: string;
+  sections: Record<string, string[]>;
+  skills: Record<string, string[]>;
+  projects: {
+    title: string;
+    stack_raw: string;
+    date: string | null;
+    bullets: string[];
+  }[];
+  education: string[];
+  experience: string[];
+}
+
+// Matches POST /api/resumes/upload in the FastAPI backend.
+export interface ResumeUploadResponse {
+  resume_id: string;
+  filename: string | null;
+  page_count: number;
+  word_count: number;
+  parsed_resume: ParsedResume;
+}
+
+export interface JobSearchItem {
+  job_id: string
+  title: string
+  company: string
+  location: string | null
+  remote: boolean | null
+  employment_type: string | null
+  posted_at: string | null
+  apply_url: string
+  source: string
+  also_listed_on: string[]
+  publishers: string[]
+  is_direct_apply: boolean
+}
+
+export interface ResumeListResponse {
+  items: {
+    resume_id: string
+    filename: string | null
+    created_at: string
+  }[]
+}
+
+export interface JobSearchResponse {
+  results: JobSearchItem[]
+  page: number
+  page_size: number
+  total: number
+  from_cache: boolean
+  cached_at: string | null
+  live_status: string
+  quota_exhausted: boolean
 }
 
 export interface AnalysisResponse {
-  id: string
-  resume_id: string
-  job_title: string
-  final_score: number
-  skill_score: number
-  semantic_score: number
-  structure_score: number
-  matched_skills: Skill[]
-  missing_skills: Skill[]
-  feedback_items: FeedbackItem[]
-  created_at: string
+  id: string;
+  resume_id: string;
+  job_title: string;
+  final_score: number;
+  skill_score: number;
+  semantic_score: number;
+  structure_score: number;
+  matched_skills: Skill[];
+  missing_skills: Skill[];
+  feedback_items: FeedbackItem[];
+  created_at: string;
 }
 
 export interface Profile {
-  target_roles: string[]
-  location: string
-  remote_ok: boolean
-  experience_level: string
+  target_roles: string[];
+  location: string;
+  remote_ok: boolean;
+  experience_level: string;
 }

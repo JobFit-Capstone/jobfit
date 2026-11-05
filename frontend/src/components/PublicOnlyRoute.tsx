@@ -6,7 +6,7 @@ export default function PublicOnlyRoute() {
   const { session, loading } = useAuth()
 
   if (loading) return null
-  if (session) return <Navigate to="/upload" replace />
+  if (session) return <Navigate to="/" replace />
 
   return <Outlet />
 }

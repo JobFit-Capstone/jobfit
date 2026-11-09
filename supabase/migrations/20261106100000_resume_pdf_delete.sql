@@ -1,4 +1,4 @@
--- The private resume-pdfs bucket and its read/upload policies are set up separately.
+-- The private resume-pdfs bucket and its read/upload policies are in 20261109100000_resume_pdf_bucket.sql.
 CREATE POLICY "Users can delete their own resume PDFs"
 ON storage.objects
 FOR DELETE TO authenticated

@@ -1,0 +1,281 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { renderResumePdf, streamEditorChat, uploadResume } from '../services/api'
+import { saveLastResume } from '../services/lastResume'
+import { storeResumePdf } from '../services/resumeStorage'
+import type { JobOut } from '../types/api'
+import type { ChatTurn, DocumentEdit, EditorDocumentResponse, ResumeBlock } from '../types/editor'
+import { emptyTracking, trackEdit, type TrackedDocument } from '../utils/resumeDocument'
+import { errorMessage } from '../utils/validation'
+
+export const CLEANUP_PROMPT =
+  'Clean up my resume: fix spelling and grammar, make formatting consistent (dates, capitalization, ' +
+  'punctuation), tighten wordy bullets and start them with strong action verbs, and fix layout problems ' +
+  'like dates in the wrong place or sections in an unusual order. Keep every fact the same.'
+
+const MAX_TARGET_JOBS = 3
+const HISTORY_TURNS = 20
+const MAX_TURN_CHARS = 8000
+
+export interface EditSummary {
+  id: string
+  blockId: string
+  action: DocumentEdit['action']
+  reason: string
+}
+
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant' | 'notice'
+  content: string
+  // Not sent to the AI as conversation history.
+  local?: boolean
+  jobs?: { id: string; label: string }[]
+  edits?: EditSummary[]
+  status?: 'streaming' | 'done' | 'stopped' | 'error'
+  error?: string
+  undone?: boolean
+  tone?: 'success' | 'error'
+  link?: { to: string; label: string }
+}
+
+// "save resume", "/save", or "save resume as Acme SWE".
+const SAVE_COMMAND = /^\/?save(?:\s+(?:my\s+|the\s+)?resume)?(?:\s+as\s+["“']?(.+?)["”']?)?[.!]?$/i
+
+export function parseSaveCommand(text: string): { filename: string | null } | null {
+  const match = SAVE_COMMAND.exec(text.trim())
+  return match ? { filename: match[1]?.trim() || null } : null
+}
+
+export function jobLabel(job: JobOut): string {
+  return job.company_name ? `${job.title} · ${job.company_name}` : job.title
+}
+
+function pdfFilename(name: string): string {
+  const base = name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\.pdf$/i, '').trim() || 'Resume'
+  return `${base.slice(0, 100)}.pdf`
+}
+
+function historyFrom(messages: ChatMessage[]): ChatTurn[] {
+  return messages
+    .filter((message) => !message.local && message.role !== 'notice' && message.status !== 'streaming')
+    .map((message): ChatTurn => {
+      if (message.role === 'user') return { role: 'user', content: message.content.slice(0, MAX_TURN_CHARS) }
+      const edits = message.edits?.length
+        ? `\n\n[Edits you made: ${message.edits.map((edit) => `${edit.reason} (${edit.blockId})`).join('; ')}]`
+        : ''
+      const undone = message.undone ? '\n[The user undid these edits.]' : ''
+      const content = `${message.content.trim()}${edits}${undone}`.trim() || '(No reply)'
+      return { role: 'assistant', content: content.slice(0, MAX_TURN_CHARS) }
+    })
+    .slice(-HISTORY_TURNS)
+}
+
+interface Options {
+  resumeId: string
+  userId: string
+  opened: EditorDocumentResponse
+}
+
+export function useResumeEditor({ resumeId, userId, opened }: Options) {
+  const [tracked, setTracked] = useState<TrackedDocument>(() => emptyTracking(opened.document.blocks))
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [{
+    id: 'welcome',
+    role: 'assistant',
+    local: true,
+    status: 'done',
+    content: opened.ai_enabled
+      ? `Your resume is loaded${opened.source === 'text' ? ' from its saved text, so some formatting may need cleanup' : ''}. ` +
+        'Send the cleanup request below, or ask for anything else. Type @ to tailor it to one of your saved jobs, ' +
+        'and say "save resume" when you\'re happy with it.'
+      : 'AI editing isn\'t set up on this server, so the chat is unavailable. You can still preview, download, and save the resume.',
+  }])
+  const [targetJobs, setTargetJobs] = useState<JobOut[]>([])
+  const [streaming, setStreaming] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [savedJson, setSavedJson] = useState(() => JSON.stringify(opened.document.blocks))
+  const [lastEdit, setLastEdit] = useState<{ blockId: string; at: number } | null>(null)
+
+  const trackedRef = useRef(tracked)
+  const messagesRef = useRef(messages)
+  useLayoutEffect(() => {
+    trackedRef.current = tracked
+    messagesRef.current = messages
+  })
+  const abortRef = useRef<AbortController | null>(null)
+  const savingRef = useRef(false)
+  // The document before each AI turn, keyed by the turn's message id.
+  const snapshots = useRef(new Map<string, TrackedDocument>())
+
+  const dirty = JSON.stringify(tracked.blocks) !== savedJson
+
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  // Stop a running request when leaving the page.
+  useEffect(() => () => abortRef.current?.abort(), [])
+
+  const patchMessage = useCallback((id: string, patch: (message: ChatMessage) => Partial<ChatMessage>) => {
+    setMessages((current) => current.map((message) => (message.id === id ? { ...message, ...patch(message) } : message)))
+  }, [])
+
+  const notify = useCallback((notice: Omit<ChatMessage, 'id' | 'role' | 'local'>) => {
+    setMessages((current) => [...current, { id: crypto.randomUUID(), role: 'notice', local: true, ...notice }])
+  }, [])
+
+  const defaultFilename = useCallback(() => {
+    const base = (opened.filename ?? 'Resume').replace(/\.pdf$/i, '')
+    const job = targetJobs[0]
+    return job ? `${base} - ${job.company_name || job.title}` : `${base} (edited)`
+  }, [opened.filename, targetJobs])
+
+  const save = useCallback(async (filename?: string | null, blocks?: ResumeBlock[]) => {
+    if (savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
+    const content = blocks ?? trackedRef.current.blocks
+    const name = pdfFilename(filename || defaultFilename())
+    try {
+      const pdf = await renderResumePdf(resumeId, { blocks: content })
+      const file = new File([pdf], name, { type: 'application/pdf' })
+      const uploaded = await uploadResume(file, () => {})
+      saveLastResume(userId, { id: uploaded.resume_id, filename: uploaded.filename ?? name })
+      setSavedJson(JSON.stringify(content))
+      try {
+        await storeResumePdf(userId, uploaded.resume_id, file)
+        notify({ tone: 'success', content: `Saved "${name}" to your documents.`, link: { to: '/documents', label: 'View in Documents' } })
+      } catch {
+        notify({ tone: 'error', content: `Saved "${name}", but its PDF couldn't be stored for preview. Download it from here to keep a copy.` })
+      }
+    } catch (error) {
+      notify({ tone: 'error', content: `Couldn't save the resume: ${errorMessage(error)}` })
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
+  }, [defaultFilename, notify, resumeId, userId])
+
+  const send = useCallback(async (raw: string) => {
+    const text = raw.trim()
+    if (!text || abortRef.current) return
+
+    const command = parseSaveCommand(text)
+    if (command) {
+      setMessages((current) => [...current, { id: crypto.randomUUID(), role: 'user', content: text, local: true }])
+      await save(command.filename)
+      return
+    }
+    if (!opened.ai_enabled) {
+      notify({ tone: 'error', content: 'AI editing isn\'t available on this server. Type "save resume" to save.' })
+      return
+    }
+
+    const history = historyFrom(messagesRef.current)
+    const jobs = targetJobs.map((job) => ({ id: job.id, label: jobLabel(job) }))
+    const turnId = crypto.randomUUID()
+    snapshots.current.set(turnId, trackedRef.current)
+    setMessages((current) => [
+      ...current,
+      { id: crypto.randomUUID(), role: 'user', content: text, jobs },
+      { id: turnId, role: 'assistant', content: '', edits: [], status: 'streaming' },
+    ])
+
+    const controller = new AbortController()
+    abortRef.current = controller
+    setStreaming(true)
+    // Filled in by stream events: the final document, and a save the AI asked for.
+    const outcome: { blocks: ResumeBlock[] | null; save: { filename: string | null } | null } = {
+      blocks: null, save: null,
+    }
+    try {
+      await streamEditorChat(resumeId, {
+        document: { blocks: trackedRef.current.blocks },
+        message: text,
+        history,
+        job_ids: targetJobs.map((job) => job.id),
+      }, (event) => {
+        switch (event.type) {
+          case 'text':
+            patchMessage(turnId, (message) => ({ content: message.content + event.text }))
+            break
+          case 'edit':
+            setTracked((current) => trackEdit(current, event.edit, 'ai'))
+            setLastEdit({ blockId: event.edit.block_id, at: Date.now() })
+            patchMessage(turnId, (message) => ({
+              edits: [...(message.edits ?? []), {
+                id: event.edit.id, blockId: event.edit.block_id, action: event.edit.action, reason: event.edit.reason,
+              }],
+            }))
+            break
+          case 'error':
+            patchMessage(turnId, () => ({ error: event.message }))
+            break
+          case 'save':
+            outcome.save = { filename: event.filename }
+            break
+          case 'done':
+            outcome.blocks = event.document.blocks
+            // The server's copy is authoritative; it matches the edits already shown.
+            setTracked((current) => ({ ...current, blocks: event.document.blocks }))
+            break
+        }
+      }, controller.signal)
+      patchMessage(turnId, (message) => outcome.blocks
+        ? { status: message.error ? 'error' : 'done' }
+        : { status: 'error', error: message.error ?? 'The connection closed before the editor finished. Please try again.' })
+    } catch (error) {
+      patchMessage(turnId, () => controller.signal.aborted
+        ? { status: 'stopped' }
+        : { status: 'error', error: errorMessage(error) })
+    } finally {
+      abortRef.current = null
+      setStreaming(false)
+    }
+    if (outcome.save && outcome.blocks) await save(outcome.save.filename, outcome.blocks)
+  }, [notify, opened.ai_enabled, patchMessage, resumeId, save, targetJobs])
+
+  const stop = useCallback(() => abortRef.current?.abort(), [])
+
+  // Only the latest AI turn can be undone, since later turns build on it.
+  const undoableTurnId = streaming ? null
+    : [...messages].reverse().find((message) => message.role === 'assistant' && !message.local)?.id ?? null
+
+  const undoTurn = useCallback((turnId: string) => {
+    const snapshot = snapshots.current.get(turnId)
+    if (!snapshot || abortRef.current) return
+    setTracked(snapshot)
+    snapshots.current.delete(turnId)
+    patchMessage(turnId, () => ({ undone: true }))
+  }, [patchMessage])
+
+  const addTargetJob = useCallback((job: JobOut) => {
+    setTargetJobs((current) => current.some((item) => item.id === job.id) || current.length >= MAX_TARGET_JOBS
+      ? current : [...current, job])
+  }, [])
+  const removeTargetJob = useCallback((jobId: string) => {
+    setTargetJobs((current) => current.filter((job) => job.id !== jobId))
+  }, [])
+
+  return {
+    tracked,
+    setTracked,
+    messages,
+    send,
+    stop,
+    streaming,
+    save,
+    saving,
+    dirty,
+    defaultFilename,
+    lastEdit,
+    undoableTurnId,
+    undoTurn,
+    targetJobs,
+    addTargetJob,
+    removeTargetJob,
+    maxTargetJobs: MAX_TARGET_JOBS,
+  }
+}

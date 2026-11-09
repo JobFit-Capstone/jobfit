@@ -44,7 +44,9 @@ def extract_text(pdf_bytes: bytes) -> ParsedResume:
             raise EncryptedPDFError("PDF is protected.")
         if doc.page_count > MAX_PAGES:
             raise PDFParseError(f"PDF has more than {MAX_PAGES} pages.")
-        pages = [_clean(page.get_text("text", sort=True)) for page in doc]
+        # Expand ligatures ("ﬃ" -> "ffi") so keywords like "efficient" match.
+        flags = pymupdf.TEXTFLAGS_TEXT & ~pymupdf.TEXT_PRESERVE_LIGATURES
+        pages = [_clean(page.get_text("text", sort=True, flags=flags)) for page in doc]
         page_count = doc.page_count
 
     text = "\n\n".join(p for p in pages if p)

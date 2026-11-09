@@ -65,3 +65,10 @@ def resume_repository(
     db: AsyncSession = Depends(get_db)
 ) -> ResumeRepository:
   return ResumeRepository(db)
+
+def function_scoped_resume_repository(
+    # Closes the session when the endpoint returns instead of after the
+    # response, so a streamed response does not hold a database connection.
+    db: AsyncSession = Depends(get_db, scope="function")
+) -> ResumeRepository:
+  return ResumeRepository(db)

@@ -1,4 +1,4 @@
-import { Download, Eye, FileText, Trash2, Upload } from 'lucide-react'
+import { Download, Eye, FileText, Sparkles, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import ResumePdfPreview from '../components/ResumePdfPreview'
@@ -70,6 +70,12 @@ export default function DocumentsPage() {
             <p className="text-sm text-gray-600">{new Date(resume.created_at).toLocaleDateString()}</p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Link to={`/documents/${encodeURIComponent(resume.resume_id)}/edit`}
+              aria-label={`Edit ${resume.filename || 'resume'} with AI`}
+              aria-disabled={deleting === resume.resume_id}
+              className={`inline-flex items-center gap-2 rounded-md bg-gray-900 px-3 py-2 text-sm text-white hover:bg-gray-700 ${deleting === resume.resume_id ? 'pointer-events-none opacity-60' : ''}`}>
+              <Sparkles size={16} aria-hidden /> Edit
+            </Link>
             <button type="button" aria-expanded={previewId === resume.resume_id} disabled={deleting === resume.resume_id}
               onClick={() => setPreviewId(previewId === resume.resume_id ? null : resume.resume_id)}
               className="inline-flex items-center gap-2 rounded-md border border-gray-300 px-3 py-2 text-sm hover:bg-gray-100">

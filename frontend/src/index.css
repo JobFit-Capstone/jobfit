@@ -1,1 +1,10 @@
 @import "tailwindcss";
+
+/* Flash a block the AI just changed in the resume editor preview. */
+@keyframes edit-flash {
+  from { background-color: rgb(253 224 71 / 0.6); }
+}
+.edit-flash { animation: edit-flash 1.6s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .edit-flash { animation: none; }
+}

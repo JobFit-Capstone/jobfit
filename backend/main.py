@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from config.settings import settings
 from database.session import sync_engine
 from routers.resume_router import router as resumes_router
+from routers.resume_editor_router import router as resume_editor_router
 from routers.job_router import router as jobs_router
 from routers.match_router import history_router
 from routers.match_router import router as matches_router
@@ -26,6 +27,7 @@ app.add_middleware(
 )
 
 app.include_router(resumes_router)
+app.include_router(resume_editor_router)
 app.include_router(jobs_router)
 app.include_router(matches_router)
 app.include_router(history_router)

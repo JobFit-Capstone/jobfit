@@ -80,6 +80,14 @@ The application stores structured analysis results and extracted text only when 
 - Role-specific feedback
 - Natural-language explanations of scoring results
 
+### AI Resume Editor
+
+- Open from **Documents → Edit**: a page preview of the resume beside a chat with Claude
+- Starts with a ready-to-send cleanup request (spelling, consistent formatting, stronger bullets, layout)
+- Changes stream into the preview as Claude makes them and stay highlighted; click one to see and restore earlier versions, or undo a whole reply
+- Type `@` to tag saved jobs and tailor the resume to them
+- Type `save resume` (or `save resume as <name>`) to save the result as a new PDF in Documents; the original is kept
+
 ### Accounts
 
 * Registration and login through Supabase Auth
@@ -531,7 +539,7 @@ Use `.env.example` as a safe template. Copy it to `backend/.env` when running th
 
 ### Backend
 
-The backend requires the database connection string and Supabase Auth URLs. Set `VOYAGE_API_KEY` to generate resume and job-post embeddings with Voyage-4-lite. When it is unset, resume uploads and job ingestion still work but embeddings are skipped. Set `JSEARCH_API_KEY` to enable the authenticated `GET /api/jobs/search` endpoint's optional live lookup; cached ATS search works without it.
+The backend requires the database connection string and Supabase Auth URLs. Set `VOYAGE_API_KEY` to generate resume and job-post embeddings with Voyage-4-lite. When it is unset, resume uploads and job ingestion still work but embeddings are skipped. Set `JSEARCH_API_KEY` to enable the authenticated `GET /api/jobs/search` endpoint's optional live lookup; cached ATS search works without it. Set `ANTHROPIC_API_KEY` to enable the AI resume editor's chat (`ANTHROPIC_MODEL` defaults to `claude-opus-5-5`); without it the editor still opens, previews, and saves resumes.
 
 ```bash
 cp .env.example backend/.env

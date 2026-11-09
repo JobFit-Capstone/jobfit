@@ -8,6 +8,8 @@ from config.settings import settings
 from database.session import sync_engine
 from routers.resume_router import router as resumes_router
 from routers.job_router import router as jobs_router
+from routers.match_router import history_router
+from routers.match_router import router as matches_router
 
 app = FastAPI(
     title="JobFit API",
@@ -24,6 +26,8 @@ app.add_middleware(
 
 app.include_router(resumes_router)
 app.include_router(jobs_router)
+app.include_router(matches_router)
+app.include_router(history_router)
 
 # Tables and columns used by resume uploads, job search, and embeddings.
 # Each SELECT checks the schema without loading any user data.
@@ -52,6 +56,10 @@ REQUIRED_SCHEMA = {
     ),
     "search_query_results": "query_key, job_id, rank",
     "api_usage": "month, provider, request_count",
+    "match_results": (
+        "id, user_id, resume_id, job_id, overall_score, keyword_score, "
+        "semantic_score, matched_keywords, missing_keywords, recommendations, created_at"
+    ),
     "embeddings": "id, resume_id, job_id, model, embedding, content_hash, created_at",
 }
 

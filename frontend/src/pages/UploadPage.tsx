@@ -4,7 +4,8 @@ import ResumeSummary from '../components/ResumeSummary'
 import { ErrorMessage, SLOW_SERVER_MESSAGE } from '../components/StatusMessage'
 import { useSlowRequest } from '../hooks/useSlowRequest'
 import { useAuth } from '../context/AuthContext'
-import { uploadResume } from '../services/api'
+import { downloadResumeJsonl, uploadResume } from '../services/api'
+import { storeResumePdf } from '../services/resumeStorage'
 import { saveLastResume } from '../services/lastResume'
 import type { ResumeUploadResponse } from '../types/api'
 import { errorMessage } from '../utils/validation'
@@ -35,7 +36,11 @@ export default function UploadPage() {
   const [dragging, setDragging] = useState(false)
   const [progress, setProgress] = useState(0)
   const [uploadError, setUploadError] = useState<string | null>(null)
+  const [downloading, setDownloading] = useState(false)
+  const [downloadError, setDownloadError] = useState<string | null>(null)
   const [result, setResult] = useState<ResumeUploadResponse | null>(null)
+  const [storingPdf, setStoringPdf] = useState(false)
+  const [pdfError, setPdfError] = useState(false)
   const slow = useSlowRequest(status === 'uploading')
 
   function selectFiles(files: FileList | null) {
@@ -55,6 +60,8 @@ export default function UploadPage() {
   }
 
   function reset() {
+    setDownloadError(null)
+    setPdfError(false)
     setFile(null)
     setResult(null)
     setRejection(null)
@@ -75,9 +82,35 @@ export default function UploadPage() {
       saveLastResume(userId, { id: resume.resume_id, filename: resume.filename ?? file.name })
       setResult(resume)
       setStatus('success')
+      await savePdf(userId, resume.resume_id, file)
     } catch (error) {
       setUploadError(errorMessage(error, 'Upload failed. Please try again.'))
       setStatus('error')
+    }
+  }
+
+  async function savePdf(userId: string, resumeId: string, pdf: File) {
+    setStoringPdf(true)
+    setPdfError(false)
+    try {
+      await storeResumePdf(userId, resumeId, pdf)
+    } catch {
+      setPdfError(true)
+    } finally {
+      setStoringPdf(false)
+    }
+  }
+
+  async function downloadJsonl() {
+    if (!result) return
+    setDownloading(true)
+    setDownloadError(null)
+    try {
+      await downloadResumeJsonl(result.resume_id)
+    } catch (error) {
+      setDownloadError(errorMessage(error, 'Download failed. Please try again.'))
+    } finally {
+      setDownloading(false)
     }
   }
 
@@ -100,10 +133,19 @@ export default function UploadPage() {
             <h1 className="text-2xl font-semibold">Resume parsed</h1>
             <p className="mt-1 text-gray-600">{result.filename ?? file?.name}</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={downloadJsonl}
+              disabled={downloading}
+              className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium hover:bg-gray-100 disabled:opacity-50"
+            >
+              {downloading ? 'Downloading…' : 'Download parsed resume'}
+            </button>
             <button
               type="button"
               onClick={reset}
+              disabled={storingPdf}
               className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium hover:bg-gray-100"
             >
               Upload a different resume
@@ -116,6 +158,15 @@ export default function UploadPage() {
             </Link>
           </div>
         </div>
+        {downloadError && <ErrorMessage message={downloadError} onRetry={downloadJsonl} />}
+        {storingPdf && <p role="status" className="text-sm text-gray-600">Saving the original PDF…</p>}
+        {pdfError && session && file && (
+          <ErrorMessage
+            message="Your resume was parsed, but the original PDF could not be saved for preview."
+            onRetry={() => void savePdf(session.user.id, result.resume_id, file)}
+          />
+        )}
+        {!storingPdf && !pdfError && <Link to="/documents" className="text-sm underline">View PDF in Documents</Link>}
         <ResumeSummary resume={result} />
       </div>
     )

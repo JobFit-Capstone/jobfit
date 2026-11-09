@@ -3,7 +3,11 @@ import { mockProfile } from '../mocks/profile'
 import { mockResume } from '../mocks/resume'
 import type {
   AnalysisResponse,
+  AnalysisHistoryItem,
+  JobDetail,
+  JobOut,
   JobSearchResponse,
+  JobMatch,
   Profile,
   ResumeListResponse,
   ResumeResponse,
@@ -148,4 +152,60 @@ export function getAnalysis(id: string): Promise<AnalysisResponse> {
 export function getProfile(): Promise<Profile> {
   if (USE_MOCKS) return mock(mockProfile)
   return request<Profile>('/api/profile')
+}
+
+
+export async function downloadResumeJsonl(resumeId: string): Promise<void> {
+  const token = await getAccessToken()
+  const headers = new Headers()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  const response = await fetch(`${API_BASE_URL}/api/resumes/${resumeId}/jsonl`, { headers })
+  if (!response.ok) {
+    throw toApiError(response.status, response.statusText, parseBody(await response.text()))
+  }
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `resume-${resumeId}.jsonl`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+
+export function matchJob(resumeId: string, jobId: string): Promise<JobMatch> {
+  return request<JobMatch>(`/api/resumes/${resumeId}/matches/${jobId}`, { method: 'POST' })
+}
+
+export const getJob = (id: string) => request<JobDetail>(`/api/jobs/${encodeURIComponent(id)}`)
+export const getSavedJobs = () => request<JobOut[]>('/api/jobs/saved')
+export const getAnalysisHistory = () => request<AnalysisHistoryItem[]>('/api/analyses')
+export const getAnalysisDetail = (id: string) =>
+  request<AnalysisHistoryItem>(`/api/analyses/${encodeURIComponent(id)}`)
+
+export function setJobSaved(id: string, saved: boolean) {
+  return request<void>(`/api/jobs/saved/${id}`, { method: saved ? 'PUT' : 'DELETE' })
+}
+
+export function analyzeDescription(resumeId: string, title: string, description: string) {
+  return request<string>(`/api/resumes/${resumeId}/analyses`, {
+    method: 'POST',
+    body: JSON.stringify({ title, description }),
+  })
+}
+
+export function deleteResume(id: string) {
+  return request<void>(`/api/resumes/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export async function getJobsForYou() {
+  const { items: resumes } = await getResumes()
+  const resume = resumes[0]
+  if (!resume) return { resume: null, jobs: [] }
+
+  const { items: jobs } = await request<{ items: JobMatch[] }>(
+    `/api/resumes/${resume.resume_id}/recommendations?limit=50`,
+  )
+  return { resume, jobs }
 }

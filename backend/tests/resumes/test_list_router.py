@@ -18,6 +18,10 @@ def setup():
     rows = []
 
     class Repository:
+        async def delete_resume(self, resume_id, user_id):
+            calls.append((resume_id, user_id))
+            return False
+
         async def get_resumes_by_user(self, user_id):
             calls.append(user_id)
             return rows
@@ -65,4 +69,21 @@ def test_list_resumes_requires_authentication(setup):
     del app.dependency_overrides[get_current_profile_id]
 
     assert TestClient(app).get('/api/resumes').status_code == 401
+    assert calls == []
+
+
+def test_delete_resume_is_scoped_and_idempotent(setup):
+    app, profile_id, calls, _ = setup
+    resume_id = uuid4()
+    response = TestClient(app).delete(
+        f"/api/resumes/{resume_id}", params={"profile_id": str(uuid4())}
+    )
+    assert response.status_code == 204
+    assert calls == [(resume_id, profile_id)]
+
+
+def test_delete_resume_requires_authentication(setup):
+    app, _, calls, _ = setup
+    del app.dependency_overrides[get_current_profile_id]
+    assert TestClient(app).delete(f"/api/resumes/{uuid4()}").status_code == 401
     assert calls == []

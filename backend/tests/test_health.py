@@ -62,3 +62,22 @@ def test_health_returns_503_when_schema_is_incomplete(database, error_message):
     assert response.json()['schema'] == 'unavailable'
     assert 'migrations' in response.json()['message']
     assert error_message not in response.text
+
+
+def test_cors_accepts_configured_frontend_origin():
+    response = TestClient(main.app).options('/api/resumes/upload', headers={
+        'Origin': main.settings.cors_origins[0],
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization,content-type',
+    })
+    assert response.status_code == 200
+    assert response.headers['access-control-allow-origin'] == main.settings.cors_origins[0]
+
+
+def test_cors_rejects_unconfigured_origin():
+    response = TestClient(main.app).options('/api/resumes/upload', headers={
+        'Origin': 'https://untrusted.example',
+        'Access-Control-Request-Method': 'POST',
+    })
+    assert response.status_code == 400
+    assert 'access-control-allow-origin' not in response.headers

@@ -1,0 +1,49 @@
+"""Scores describe text similarity, not a probability of being hired."""
+
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+
+class JobMatch(BaseModel):
+    match_id: UUID | None = None
+    resume_id: UUID
+    job_id: UUID
+    title: str
+    company: str | None
+    overall_score: float = Field(ge=0, le=100)
+    keyword_score: float = Field(ge=0, le=100)
+    tfidf_score: float = Field(ge=0, le=100)
+    semantic_score: float = Field(ge=0, le=100)
+    cosine_similarity: float = Field(ge=-1, le=1)
+    matching_skills: list[str]
+    missing_skills: list[str]
+    embedding_model: str
+    scoring_version: str = "keyword40-tfidf30-semantic30-v1"
+
+
+class RecommendationsResponse(BaseModel):
+    resume_id: UUID
+    items: list[JobMatch]
+    candidate_limit: int
+    skipped_candidates: int
+
+
+class ManualAnalysisInput(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    description: str = Field(min_length=100, max_length=20_000)
+
+    model_config = {"str_strip_whitespace": True}
+
+
+class AnalysisHistoryItem(BaseModel):
+    id: UUID
+    title: str
+    filename: str | None
+    overall_score: float
+    keyword_score: float | None
+    semantic_score: float | None
+    matched_keywords: list[str] | None
+    missing_keywords: list[str] | None
+    created_at: datetime

@@ -5,6 +5,7 @@ import PublicOnlyRoute from "./components/PublicOnlyRoute";
 import { AuthProvider } from "./context/AuthContext";
 import AnalysisDetailPage from "./pages/AnalysisDetailPage";
 import AnalyzePage from "./pages/AnalyzePage";
+import DocumentsPage from "./pages/DocumentsPage";
 import HistoryPage from "./pages/HistoryPage";
 import JobDetailPage from "./pages/JobDetailPage";
 import JobsPage from "./pages/JobsPage";
@@ -32,6 +33,7 @@ function App() {
               <Route path="/saved" element={<SavedPage />} />
               <Route path="/history" element={<HistoryPage />} />
               <Route path="/upload" element={<UploadPage />} />
+              <Route path="/documents" element={<DocumentsPage />} />
               <Route path="/analyze" element={<AnalyzePage />} />
               <Route path="/analyses/:id" element={<AnalysisDetailPage />} />
             </Route>

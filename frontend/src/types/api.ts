@@ -106,3 +106,51 @@ export interface Profile {
   remote_ok: boolean;
   experience_level: string;
 }
+
+export interface JobMatch {
+  match_id: string | null
+  resume_id: string
+  job_id: string
+  title: string
+  company: string | null
+  overall_score: number
+  keyword_score: number
+  tfidf_score: number
+  semantic_score: number
+  cosine_similarity: number
+  matching_skills: string[]
+  missing_skills: string[]
+  embedding_model: string
+  scoring_version: string
+}
+
+export interface JobOut {
+  id: string
+  title: string
+  company_name: string | null
+  location: string | null
+  is_remote: boolean | null
+  department: string | null
+  employment_type: string | null
+  salary_text: string | null
+  apply_url: string | null
+  posted_at: string | null
+}
+
+export interface JobDetail extends JobOut {
+  description: string
+  posting_url: string | null
+  description_sections: { heading: string | null; category: string; text: string }[]
+}
+
+export interface AnalysisHistoryItem {
+  id: string
+  title: string
+  filename: string | null
+  overall_score: number
+  keyword_score: number | null
+  semantic_score: number | null
+  matched_keywords: string[] | null
+  missing_keywords: string[] | null
+  created_at: string
+}

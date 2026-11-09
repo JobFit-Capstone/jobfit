@@ -1,3 +1,4 @@
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -16,6 +17,7 @@ from repositories.resume_sections_repository import resume_sections_repository
 from repositories.resume_skills_repository import resume_skills_repository
 from repositories.skills_repository import skill_repository
 from routers.resume_router import router
+from services.embedding_service import resume_embedding_service
 
 URL = "/api/resumes/upload"
 PROFILE_ID = uuid4()
@@ -92,7 +94,12 @@ def resume_skills_repo() -> FakeResumeSkillsRepository:
 
 
 @pytest.fixture
-def app(resume_repo, sections_repo, skill_repo, resume_skills_repo) -> FastAPI:
+def embedding_service():
+    return AsyncMock(embed_resume=AsyncMock(return_value=True))
+
+
+@pytest.fixture
+def app(resume_repo, sections_repo, skill_repo, resume_skills_repo, embedding_service) -> FastAPI:
     test_app = FastAPI()
     test_app.include_router(router)
     test_app.dependency_overrides[get_current_profile_id] = lambda: PROFILE_ID
@@ -101,6 +108,7 @@ def app(resume_repo, sections_repo, skill_repo, resume_skills_repo) -> FastAPI:
     test_app.dependency_overrides[resume_sections_repository] = lambda: sections_repo
     test_app.dependency_overrides[skill_repository] = lambda: skill_repo
     test_app.dependency_overrides[resume_skills_repository] = lambda: resume_skills_repo
+    test_app.dependency_overrides[resume_embedding_service] = lambda: embedding_service
     return test_app
 
 
@@ -193,3 +201,23 @@ def test_blank_pdf_returns_422(upload, make_pdf, resume_repo):
 def test_oversized_file_returns_413(upload):
     response = upload(b"%PDF-" + b"0" * (5 * 1024 * 1024 + 1))
     assert response.status_code == 413
+
+
+def test_upload_requests_embedding(upload, sample_pdf, embedding_service):
+    response = upload(sample_pdf)
+    assert response.status_code == 200
+    body = response.json()
+    embedding_service.embed_resume.assert_awaited_once_with(
+        UUID(body["resume_id"]), body["parsed_resume"]["sections"]
+    )
+
+
+def test_upload_can_retry_after_embedding_failure(upload, sample_pdf, embedding_service):
+    from fastapi import HTTPException
+
+    embedding_service.embed_resume.side_effect = [
+        HTTPException(status_code=503, detail="Resume embedding is temporarily unavailable. Please retry."),
+        True,
+    ]
+    assert upload(sample_pdf).status_code == 503
+    assert upload(sample_pdf).status_code == 200

@@ -1,5 +1,8 @@
+import ForYouJobs from '../components/ForYouJobs'
 import { useState } from 'react'
+import JobCard from '../components/JobCard'
 import SearchBar from '../components/SearchBar'
+import CompareResumeButton from '../components/CompareResumeButton'
 import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
 import { useSlowRequest } from '../hooks/useSlowRequest'
 import { searchJobs } from '../services/api'
@@ -17,6 +20,7 @@ const searchNotices: Record<string, string> = {
 export default function JobsPage() {
   const [results, setResults] = useState<JobSearchResponse | null>(null)
   const [query, setQuery] = useState('')
+  const [searchVersion, setSearchVersion] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -55,7 +59,7 @@ export default function JobsPage() {
         <p className="text-gray-600">Search job titles, companies, or keywords.</p>
       </header>
 
-      <SearchBar onSearch={(value) => void runSearch(value)} disabled={loading} />
+      <SearchBar key={searchVersion} onSearch={(value) => void runSearch(value)} disabled={loading} />
 
       {error && <ErrorMessage message={error} onRetry={() => void runSearch(query, page, page === 1)} />}
 
@@ -87,19 +91,19 @@ export default function JobsPage() {
             <ul className="divide-y divide-gray-200">
               {results.results.map((job) => (
                 <li key={job.job_id} className="py-4">
-                  <a
-                    href={job.apply_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-medium text-gray-900 hover:underline"
-                  >
-                    {job.title}
-                  </a>
-                  <p className="mt-1 text-sm text-gray-600">
-                    {job.company || 'Company not listed'}
-                    {job.location && ` · ${job.location}`}
-                    {job.remote && ' · Remote'}
-                  </p>
+                  <JobCard job={{
+                    id: job.job_id,
+                    title: job.title,
+                    company_name: job.company,
+                    location: job.location,
+                    is_remote: job.remote,
+                    employment_type: job.employment_type,
+                    posted_at: job.posted_at,
+                    apply_url: job.apply_url,
+                    salary_text: null,
+                    department: null,
+                  }} />
+                  <CompareResumeButton jobId={job.job_id} />
                 </li>
               ))}
             </ul>
@@ -133,11 +137,19 @@ export default function JobsPage() {
         </section>
       )}
 
-      {!loading && !results && !error && (
-        <p className="rounded-lg border border-dashed border-gray-300 bg-white p-6 text-center text-sm text-gray-500">
-          Enter a job title or keyword above to search available listings.
-        </p>
+      {!loading && (results || error) && (
+        <button type="button" className="text-sm font-medium underline" onClick={() => {
+          setResults(null)
+          setError(null)
+          setQuery('')
+          setPage(1)
+          setSearchVersion((version) => version + 1)
+        }}>
+          Back to For You
+        </button>
       )}
+
+      {!loading && !results && !error && <ForYouJobs />}
     </div>
   )
 }

@@ -5,14 +5,17 @@ from auth.dependencies import get_current_profile_id
 from database.session import get_sync_db
 from dtos.job_dtos import JobDetail, JobListOut, JobOut
 from dtos.job_search_dtos import JobSearchItem, JobSearchResponse
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from libraries.jobs.dedupe import is_ats
 from libraries.jobs.providers.jsearch import provider as jsearch_provider
 from libraries.jobs.search_params import normalize_params
 from services.job_search_service import PAGE_SIZE, search_jobs as perform_search
 from services.job_service import get_job as fetch_job
 from services.job_service import list_jobs as query_jobs
-from sqlalchemy.orm import Session
+from sqlalchemy import column, select, table, text
+from sqlalchemy.orm import Session, joinedload
+
+from models.job import Job
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
@@ -72,6 +75,47 @@ def search_jobs_endpoint(
         live_status=outcome.live_status,
         quota_exhausted=outcome.quota_exhausted,
     )
+
+
+@router.get("/saved", response_model=list[JobOut])
+def saved_jobs(
+    user_id: uuid.UUID = Depends(get_current_profile_id),
+    db: Session = Depends(get_sync_db),
+):
+    saved = table("saved_jobs", column("user_id"), column("job_id"), column("saved_at"))
+    return db.scalars(
+        select(Job)
+        .join(saved, saved.c.job_id == Job.id)
+        .options(joinedload(Job.company))
+        .where(saved.c.user_id == user_id, Job.user_id.is_(None))
+        .order_by(saved.c.saved_at.desc(), Job.id)
+    ).all()
+
+
+@router.put("/saved/{job_id}", status_code=204)
+def save_job(
+    job_id: uuid.UUID,
+    user_id: uuid.UUID = Depends(get_current_profile_id),
+    db: Session = Depends(get_sync_db),
+):
+    if fetch_job(db, job_id) is None:
+        raise HTTPException(404, "Job not found")
+    db.execute(text("""
+        INSERT INTO saved_jobs (user_id, job_id) VALUES (:user_id, :job_id)
+        ON CONFLICT (user_id, job_id) DO NOTHING
+    """), {"user_id": user_id, "job_id": job_id})
+    return Response(status_code=204)
+
+
+@router.delete("/saved/{job_id}", status_code=204)
+def unsave_job(
+    job_id: uuid.UUID,
+    user_id: uuid.UUID = Depends(get_current_profile_id),
+    db: Session = Depends(get_sync_db),
+):
+    db.execute(text("DELETE FROM saved_jobs WHERE user_id = :user_id AND job_id = :job_id"),
+               {"user_id": user_id, "job_id": job_id})
+    return Response(status_code=204)
 
 
 @router.get("/{job_id}", response_model=JobDetail)

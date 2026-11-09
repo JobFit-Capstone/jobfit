@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from math import isfinite
 from typing import Any
 
 from libraries.scoring.skills import DEFAULT_SKILLS, keyword_score
@@ -24,7 +25,14 @@ class MatchScoringService:
         self.weights = weights
         self.vocabulary = vocabulary
 
-    def score(self, resume_text: str, job_text: str) -> MatchResult:
+    def score(
+        self, resume_text: str, job_text: str, *, cosine_similarity: float | None = None
+    ) -> MatchResult:
+        if cosine_similarity is not None and (
+            not isfinite(cosine_similarity) or not -1 <= cosine_similarity <= 1
+        ):
+            raise ValueError("Cosine similarity must be a finite number between -1 and 1")
+        semantic_enabled = cosine_similarity is not None or self.model is not None
         resume_text = normalize_scoring_text(resume_text, "resume_text")
         job_text = normalize_scoring_text(job_text, "job_text")
         if not resume_text or not job_text:
@@ -34,20 +42,21 @@ class MatchScoringService:
         if weights is None:
             weights = (
                 ScoringWeights()
-                if self.model is not None
+                if semantic_enabled
                 else ScoringWeights(keyword=0.6, tfidf=0.4, semantic=0.0)
             )
-        weights.validate(semantic_enabled=self.model is not None)
+        weights.validate(semantic_enabled=semantic_enabled)
 
         keywords, matching, missing = keyword_score(
             resume_text, job_text, self.vocabulary
         )
         tfidf = tfidf_score(resume_text, job_text)
-        semantic = (
-            semantic_score(resume_text, job_text, self.model)
-            if self.model is not None
-            else None
-        )
+        if cosine_similarity is not None:
+            semantic = round(100 * max(0.0, min(1.0, cosine_similarity)), 2)
+        elif self.model is not None:
+            semantic = semantic_score(resume_text, job_text, self.model)
+        else:
+            semantic = None
         overall = weights.keyword * keywords + weights.tfidf * tfidf
         if semantic is not None:
             overall += weights.semantic * semantic

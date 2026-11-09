@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { SavedJobsProvider } from "../context/SavedJobsContext";
 import { ProfileDropdown } from "./ProfileDropdown";
 
 const navItems = [
@@ -7,7 +8,7 @@ const navItems = [
   { to: "/analyze", label: "Analyze" },
   { to: "/saved", label: "Saved" },
   { to: "/history", label: "History" },
-  { to: "/upload", label: "Upload" },
+  { to: "/documents", label: "Documents" },
 ];
 
 export default function Layout() {
@@ -27,7 +28,7 @@ export default function Layout() {
           <Link to="/upload" className="text-xl font-bold tracking-tight">
             JobFit
           </Link>
-          <nav className="flex flex-1 gap-4 text-sm">
+          <nav className="flex flex-1 flex-wrap gap-x-4 gap-y-2 text-sm">
             {navItems.map((item) => (
               <NavLink
                 key={item.to}
@@ -55,7 +56,9 @@ export default function Layout() {
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-8">
-        <Outlet />
+        <SavedJobsProvider key={authUser?.id}>
+          <Outlet />
+        </SavedJobsProvider>
       </main>
     </div>
   );

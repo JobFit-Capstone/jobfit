@@ -367,11 +367,14 @@ A domain typically contains:
 * `service.py` — business logic
 * `models.py` — SQLAlchemy tables for that domain
 
-Shared database setup (`Base`, sessions) lives in `database/`. Authentication is handled by Supabase, so `auth/` only verifies the JWT and exposes the current user to routes. Database changes go through Alembic migrations in `migrations/`.
+Shared database setup (`Base`, sessions) lives in `database/`. Authentication is handled by Supabase, so `auth/` only verifies the JWT and exposes the current user to routes. Database changes go through timestamped SQL migrations in `supabase/migrations/`.
 
 ---
 
 ## Getting Started
+
+For migration review, backend configuration, and release verification, see
+[Backend deployment](docs/deployment/backend.md).
 
 ### Prerequisites
 

@@ -1,12 +1,9 @@
 import os
 
-# Settings are read at import time. Tests use placeholders and override their
-# repository/auth dependencies, so they never connect to these services.
-os.environ.setdefault(
-    "DATABASE_URL", "postgresql://jobfit:jobfit@localhost:5432/jobfit"
-)
-os.environ.setdefault("SUPABASE_URL", "https://example.supabase.co")
-os.environ.setdefault(
-    "SUPABASE_JWKS_URL",
-    "https://example.supabase.co/auth/v1/.well-known/jwks.json",
-)
+# Override local credentials before settings load. Unit tests mock services;
+# integration tests connect only through the explicit TEST_DATABASE_URL.
+os.environ["DATABASE_URL"] = "postgresql://jobfit:jobfit@localhost:5432/jobfit"
+os.environ["SUPABASE_URL"] = "https://example.supabase.co"
+os.environ["SUPABASE_JWKS_URL"] = "https://example.supabase.co/auth/v1/.well-known/jwks.json"
+os.environ["VOYAGE_API_KEY"] = ""
+os.environ["JSEARCH_API_KEY"] = ""

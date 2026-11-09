@@ -13,6 +13,12 @@ from config.settings import settings
 
 def _database_url_for_driver(driver: str, url: str | None = None) -> str:
     parsed_url = make_url(url or settings.database_url)
+    # SQLAlchemy passes URL query options as keyword arguments. asyncpg calls
+    # this option "ssl", while Supabase's connection strings use "sslmode".
+    if driver == "asyncpg" and "sslmode" in parsed_url.query:
+        query = dict(parsed_url.query)
+        query["ssl"] = query.pop("sslmode")
+        parsed_url = parsed_url.set(query=query)
     return parsed_url.set(drivername=f"postgresql+{driver}").render_as_string(
         hide_password=False
     )

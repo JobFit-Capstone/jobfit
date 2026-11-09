@@ -29,8 +29,7 @@ class Embedding(Base):
     id: Mapped[UUID] = mapped_column(
         Uuid, primary_key=True, server_default=text("gen_random_uuid()")
     )
-    # This rollout stores resume vectors only. job_id remains nullable because
-    # the shared table also supports the later job-embedding phase.
+    # Each row belongs to either a resume or a job, enforced by the database.
     resume_id: Mapped[UUID | None] = mapped_column(
         Uuid, ForeignKey("resumes.id", ondelete="CASCADE")
     )

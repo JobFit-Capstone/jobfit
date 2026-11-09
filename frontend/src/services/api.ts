@@ -1,5 +1,4 @@
 import { mockAnalysis } from '../mocks/analysis'
-import { mockProfile } from '../mocks/profile'
 import { mockResume } from '../mocks/resume'
 import type {
   AnalysisResponse,
@@ -9,6 +8,7 @@ import type {
   JobSearchResponse,
   JobMatch,
   Profile,
+  ProfileUpdate,
   ResumeListResponse,
   ResumeResponse,
   ResumeUploadResponse,
@@ -149,9 +149,10 @@ export function getAnalysis(id: string): Promise<AnalysisResponse> {
   return request<AnalysisResponse>(`/api/analyses/${id}`)
 }
 
-export function getProfile(): Promise<Profile> {
-  if (USE_MOCKS) return mock(mockProfile)
-  return request<Profile>('/api/profile')
+export const getProfile = () => request<Profile>('/api/profile')
+
+export function updateProfile(changes: ProfileUpdate) {
+  return request<Profile>('/api/profile', { method: 'PATCH', body: JSON.stringify(changes) })
 }
 
 
@@ -180,7 +181,8 @@ export function matchJob(resumeId: string, jobId: string): Promise<JobMatch> {
 
 export const getJob = (id: string) => request<JobDetail>(`/api/jobs/${encodeURIComponent(id)}`)
 export const getSavedJobs = () => request<JobOut[]>('/api/jobs/saved')
-export const getAnalysisHistory = () => request<AnalysisHistoryItem[]>('/api/analyses')
+export const getAnalysisHistory = (limit?: number) =>
+  request<AnalysisHistoryItem[]>(limit ? `/api/analyses?limit=${limit}` : '/api/analyses')
 export const getAnalysisDetail = (id: string) =>
   request<AnalysisHistoryItem>(`/api/analyses/${encodeURIComponent(id)}`)
 

@@ -6,7 +6,7 @@ from models.profiles import Profile
 
 from fastapi import Depends
 
-from sqlalchemy import select, insert, delete, update
+from sqlalchemy import func, select, insert, delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 class ProfileRepository:
@@ -18,6 +18,17 @@ class ProfileRepository:
       select(Profile)
       .where(Profile.id == profile_id)
       .limit(1)
+    )
+    return result.scalar_one_or_none()
+
+  async def update_profile(self, profile_id: UUID, values: dict[str, str | None]) -> Profile | None:
+    # populate_existing refreshes a Profile already loaded in this session
+    result = await self.db.execute(
+      update(Profile)
+      .where(Profile.id == profile_id)
+      .values(**values, updated_at=func.now())
+      .returning(Profile)
+      .execution_options(populate_existing=True)
     )
     return result.scalar_one_or_none()
 

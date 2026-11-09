@@ -8,6 +8,8 @@ interface AuthContextValue {
   signIn: (email: string, password: string) => Promise<void>
   signUp: (email: string, password: string) => Promise<{ needsConfirmation: boolean }>
   signOut: () => Promise<void>
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>
+  updateDisplayName: (fullName: string | null) => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -47,8 +49,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) throw error
   }
 
+  // Supabase does not check the current password when updating it, so confirm it
+  // by signing in again first. That also satisfies "secure password change".
+  async function changePassword(currentPassword: string, newPassword: string) {
+    const email = session?.user.email
+    if (!email) throw new Error('You need to be signed in to change your password.')
+
+    const { error: verifyError } = await supabase.auth.signInWithPassword({ email, password: currentPassword })
+    if (verifyError) {
+      throw verifyError.code === 'invalid_credentials' ? new Error('Current password is incorrect.') : verifyError
+    }
+
+    const { error } = await supabase.auth.updateUser({ password: newPassword })
+    if (error) throw error
+  }
+
+  // The header reads the name from auth metadata, so keep it in step with the profile.
+  async function updateDisplayName(fullName: string | null) {
+    const { error } = await supabase.auth.updateUser({ data: { full_name: fullName } })
+    if (error) throw error
+  }
+
   return (
-    <AuthContext.Provider value={{ session, loading, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ session, loading, signIn, signUp, signOut, changePassword, updateDisplayName }}>
       {children}
     </AuthContext.Provider>
   )

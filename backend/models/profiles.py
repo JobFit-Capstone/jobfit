@@ -38,7 +38,43 @@ class Profile(Base):
         nullable=True
     )
 
+    first_name: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    last_name: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    phone: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    location: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    linkedin_url: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    portfolio_url: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("now()")
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         server_default=text("now()")

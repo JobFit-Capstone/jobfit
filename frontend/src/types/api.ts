@@ -100,12 +100,25 @@ export interface AnalysisResponse {
   created_at: string;
 }
 
+// Matches GET and PATCH /api/profile.
 export interface Profile {
-  target_roles: string[];
-  location: string;
-  remote_ok: boolean;
-  experience_level: string;
+  id: string
+  email: string | null
+  full_name: string | null
+  first_name: string | null
+  last_name: string | null
+  phone: string | null
+  location: string | null
+  linkedin_url: string | null
+  portfolio_url: string | null
+  created_at: string
+  updated_at: string
 }
+
+export type ProfileField = 'first_name' | 'last_name' | 'phone' | 'location' | 'linkedin_url' | 'portfolio_url'
+
+// Fields left out are unchanged; an empty string clears a field.
+export type ProfileUpdate = Partial<Record<ProfileField, string>>
 
 export interface JobMatch {
   match_id: string | null

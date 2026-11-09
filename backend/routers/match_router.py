@@ -85,11 +85,16 @@ HISTORY_QUERY = """
 
 @history_router.get("", response_model=list[AnalysisHistoryItem])
 def analysis_history(
+    limit: int | None = Query(None, ge=1, le=100, description="Return only the newest analyses"),
     user_id: UUID = Depends(get_current_profile_id),
     db: Session = Depends(get_sync_db),
 ):
-    return db.execute(text(HISTORY_QUERY + " ORDER BY matches.created_at DESC, matches.id"),
-                      {"user_id": user_id}).mappings().all()
+    query = HISTORY_QUERY + " ORDER BY matches.created_at DESC, matches.id"
+    params: dict[str, object] = {"user_id": user_id}
+    if limit is not None:
+        query += " LIMIT :limit"
+        params["limit"] = limit
+    return db.execute(text(query), params).mappings().all()
 
 
 @history_router.get("/{analysis_id}", response_model=AnalysisHistoryItem)

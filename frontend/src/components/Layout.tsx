@@ -1,5 +1,7 @@
+import { Suspense } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { LoadingMessage } from './StatusMessage'
 
 const navItems = [
   { to: '/upload', label: 'Upload' },
@@ -43,7 +45,10 @@ export default function Layout() {
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-8">
-        <Outlet />
+        {/* Pages are lazy-loaded; show a spinner here while a page's chunk downloads. */}
+        <Suspense fallback={<LoadingMessage />}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   )

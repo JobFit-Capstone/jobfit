@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import FormField from '../components/FormField'
 import { ErrorMessage, SLOW_SERVER_MESSAGE } from '../components/StatusMessage'
 import { useSlowRequest } from '../hooks/useSlowRequest'
@@ -11,12 +11,35 @@ const MIN_CHARS = 100
 const MAX_CHARS = 20_000
 const MAX_TITLE_CHARS = 120
 
+// Router state sent by "Analyze my resume for this job" on /jobs/:id.
+export interface AnalyzePrefill {
+  jobTitle: string
+  jobDescription: string
+}
+
+// Router state is untyped (and survives refresh via history), so check its shape before trusting it.
+function readPrefill(state: unknown): AnalyzePrefill | null {
+  if (
+    state &&
+    typeof state === 'object' &&
+    'jobTitle' in state &&
+    'jobDescription' in state &&
+    typeof state.jobTitle === 'string' &&
+    typeof state.jobDescription === 'string'
+  ) {
+    return { jobTitle: state.jobTitle, jobDescription: state.jobDescription }
+  }
+  return null
+}
+
 export default function AnalyzePage() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const [prefill] = useState(() => readPrefill(location.state))
   const [resume] = useState(loadLastResume)
-  const [jobTitle, setJobTitle] = useState('')
+  const [jobTitle, setJobTitle] = useState(() => prefill?.jobTitle.slice(0, MAX_TITLE_CHARS) ?? '')
   const [titleTouched, setTitleTouched] = useState(false)
-  const [description, setDescription] = useState('')
+  const [description, setDescription] = useState(prefill?.jobDescription ?? '')
   const [pending, setPending] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const slow = useSlowRequest(pending)

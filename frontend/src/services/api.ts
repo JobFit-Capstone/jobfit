@@ -1,11 +1,30 @@
 import { mockAnalyses } from '../mocks/analysis'
+import { mockJobs } from '../mocks/jobs'
 import { mockProfile } from '../mocks/profile'
 import { mockResume } from '../mocks/resume'
-import type { AnalysisResponse, Profile, ResumeResponse } from '../types/api'
+import type {
+  AnalysisResponse,
+  JobDetail,
+  JobListOut,
+  JobListParams,
+  JobOut,
+  Profile,
+  ResumeResponse,
+} from '../types/api'
 import { supabase } from './supabase'
 
-// While true, every call below returns a fixture from src/mocks instead of hitting the backend.
-export const USE_MOCKS = true
+// Which areas return fixtures from src/mocks instead of hitting the backend.
+// Flip one to false once its endpoint is live, so each area goes live on its own.
+//   jobs:     GET /api/jobs and /api/jobs/{id} exist on develop and match our types.
+//   resumes:  the live upload response doesn't match ResumeResponse yet (team decision pending).
+//   analyses, profile, saved: no backend endpoints yet.
+const MOCKS = {
+  resumes: true,
+  analyses: true,
+  profile: true,
+  jobs: true,
+  saved: true,
+}
 
 // Simulated latency for mock responses, so loading states are visible.
 const MOCK_DELAY_MS = 700
@@ -105,17 +124,18 @@ function mockUpload<T>(data: T, onProgress: (percent: number) => void): Promise<
   })
 }
 
-// Endpoint paths are placeholders until the backend confirms them.
+// ---- Resumes, analyses, profile ----
+// Paths are placeholders until the backend confirms them (only /api/resumes/upload exists today).
 
 export function uploadResume(file: File, onProgress: (percent: number) => void): Promise<ResumeResponse> {
-  if (USE_MOCKS) return mockUpload({ ...mockResume, filename: file.name }, onProgress)
+  if (MOCKS.resumes) return mockUpload({ ...mockResume, filename: file.name }, onProgress)
   const form = new FormData()
   form.append('file', file)
   return uploadWithProgress<ResumeResponse>('/api/resumes/upload', form, onProgress)
 }
 
 export function getResume(id: string): Promise<ResumeResponse> {
-  if (USE_MOCKS) return mock(mockResume)
+  if (MOCKS.resumes) return mock(mockResume)
   return request<ResumeResponse>(`/api/resumes/${id}`)
 }
 
@@ -123,7 +143,7 @@ export function getResume(id: string): Promise<ResumeResponse> {
 const mockAnalysisStore: AnalysisResponse[] = [...mockAnalyses]
 
 export function createAnalysis(resumeId: string, jobTitle: string, jobDescription: string): Promise<AnalysisResponse> {
-  if (USE_MOCKS) {
+  if (MOCKS.analyses) {
     const created: AnalysisResponse = {
       ...structuredClone(mockAnalyses[0]),
       id: crypto.randomUUID(),
@@ -141,7 +161,7 @@ export function createAnalysis(resumeId: string, jobTitle: string, jobDescriptio
 }
 
 export async function getAnalysis(id: string): Promise<AnalysisResponse> {
-  if (USE_MOCKS) {
+  if (MOCKS.analyses) {
     const found = mockAnalysisStore.find((analysis) => analysis.id === id)
     if (!found) {
       await mock(null)
@@ -153,11 +173,98 @@ export async function getAnalysis(id: string): Promise<AnalysisResponse> {
 }
 
 export function getAnalyses(): Promise<AnalysisResponse[]> {
-  if (USE_MOCKS) return mock(mockAnalysisStore)
+  if (MOCKS.analyses) return mock(mockAnalysisStore)
   return request<AnalysisResponse[]>('/api/analyses')
 }
 
 export function getProfile(): Promise<Profile> {
-  if (USE_MOCKS) return mock(mockProfile)
+  if (MOCKS.profile) return mock(mockProfile)
   return request<Profile>('/api/profile')
+}
+
+// ---- Jobs (endpoints are live on develop) ----
+
+// GET /api/jobs returns a list without descriptions; strip them so mock mode
+// can't accidentally let a page depend on fields the real list doesn't send.
+function toJobOut({ description: _d, posting_url: _p, description_sections: _s, ...job }: JobDetail): JobOut {
+  return job
+}
+
+// Same filtering and order as backend/repositories/job_repository.py:list_jobs,
+// so a page behaves identically when MOCKS.jobs is switched off.
+function filterMockJobs({ q, company, remote }: JobListParams): JobDetail[] {
+  const needle = q?.trim().toLowerCase()
+  return mockJobs
+    .filter((job) => {
+      const companyName = job.company_name?.toLowerCase() ?? ''
+      if (needle && !job.title.toLowerCase().includes(needle) && !companyName.includes(needle)) return false
+      if (company && companyName !== company.trim().toLowerCase()) return false
+      // The backend uses SQL `IS`, so jobs with an unknown remote flag match neither true nor false.
+      if (remote !== undefined && job.is_remote !== remote) return false
+      return true
+    })
+    .sort((a, b) => {
+      if (a.posted_at === b.posted_at) return 0
+      if (!a.posted_at) return 1
+      if (!b.posted_at) return -1
+      return b.posted_at.localeCompare(a.posted_at)
+    })
+}
+
+export function getJobs(params: JobListParams = {}): Promise<JobListOut> {
+  const limit = params.limit ?? 20
+  const offset = params.offset ?? 0
+
+  if (MOCKS.jobs) {
+    const matches = filterMockJobs(params)
+    return mock({ items: matches.slice(offset, offset + limit).map(toJobOut), total: matches.length, limit, offset })
+  }
+
+  // Only send filters that are set; an empty `q=` would still be a filter on the backend.
+  const query = new URLSearchParams({ limit: String(limit), offset: String(offset) })
+  if (params.q?.trim()) query.set('q', params.q.trim())
+  if (params.company?.trim()) query.set('company', params.company.trim())
+  if (params.remote !== undefined) query.set('remote', String(params.remote))
+  return request<JobListOut>(`/api/jobs?${query}`)
+}
+
+export async function getJob(id: string): Promise<JobDetail> {
+  if (MOCKS.jobs) {
+    const found = mockJobs.find((job) => job.id === id)
+    if (!found) {
+      await mock(null)
+      throw new ApiError(404, 'Job not found', null)
+    }
+    return mock(found)
+  }
+  return request<JobDetail>(`/api/jobs/${encodeURIComponent(id)}`)
+}
+
+// ---- Saved jobs ----
+// TBD: confirm with backend. A `saved_jobs` table exists, but there is no endpoint or DTO yet.
+// The job shape (JobOut) is real; the paths and methods below are placeholders.
+
+const mockSavedIds = new Set<string>([mockJobs[1].id])
+
+export function getSavedJobs(): Promise<JobOut[]> {
+  if (MOCKS.saved) return mock(mockJobs.filter((job) => mockSavedIds.has(job.id)).map(toJobOut))
+  return request<JobOut[]>('/api/saved-jobs')
+}
+
+export async function saveJob(jobId: string): Promise<void> {
+  if (MOCKS.saved) {
+    await mock(null, 300)
+    mockSavedIds.add(jobId)
+    return
+  }
+  await request<null>(`/api/saved-jobs/${encodeURIComponent(jobId)}`, { method: 'PUT' })
+}
+
+export async function unsaveJob(jobId: string): Promise<void> {
+  if (MOCKS.saved) {
+    await mock(null, 300)
+    mockSavedIds.delete(jobId)
+    return
+  }
+  await request<null>(`/api/saved-jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE' })
 }

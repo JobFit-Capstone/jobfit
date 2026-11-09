@@ -49,3 +49,65 @@ export interface Profile {
   remote_ok: boolean
   experience_level: string
 }
+
+// ---- Jobs ----
+// Mirrors backend/dtos/job_dtos.py and backend/libraries/jobs/schemas.py.
+// Python `X | None` fields are `X | null` here, since FastAPI serializes None as null.
+
+export type DescriptionCategory =
+  | 'overview'
+  | 'responsibilities'
+  | 'qualifications'
+  | 'candidate_profile'
+  | 'required'
+  | 'preferred'
+  | 'benefits'
+  | 'about_company'
+  | 'sponsorship'
+  | 'funding'
+  | 'leadership'
+  | 'recent_news'
+  | 'company_details'
+  | 'other'
+
+export interface JobDescriptionSection {
+  heading: string | null
+  category: DescriptionCategory
+  text: string
+}
+
+export interface JobOut {
+  id: string
+  title: string
+  company_name: string | null
+  location: string | null
+  is_remote: boolean | null
+  department: string | null
+  employment_type: string | null
+  salary_text: string | null
+  apply_url: string | null
+  posted_at: string | null
+}
+
+export interface JobDetail extends JobOut {
+  description: string
+  posting_url: string | null
+  description_sections: JobDescriptionSection[]
+}
+
+export interface JobListOut {
+  items: JobOut[]
+  total: number
+  limit: number
+  offset: number
+}
+
+// Query params for GET /api/jobs (a request type, not a response).
+// `q` matches job title or company name on the backend.
+export interface JobListParams {
+  q?: string
+  company?: string
+  remote?: boolean
+  limit?: number
+  offset?: number
+}

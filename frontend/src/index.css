@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+/* Tailwind v4 gives buttons the default arrow cursor; show a pointer on
+   anything clickable that isn't disabled. Utilities such as
+   cursor-not-allowed still override this. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  input:is([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"]):not(:disabled),
+  label:has(> input:is([type="checkbox"], [type="radio"]):not(:disabled)),
+  summary {
+    cursor: pointer;
+  }
+}
+
 /* Flash a block the AI just changed in the resume editor preview. */
 @keyframes edit-flash {
   from { background-color: rgb(253 224 71 / 0.6); }

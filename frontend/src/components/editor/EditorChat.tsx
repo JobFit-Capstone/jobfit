@@ -148,12 +148,25 @@ export default function EditorChat(props: Props) {
     if (list && pinnedToBottom.current) list.scrollTop = list.scrollHeight
   }, [messages])
 
-  // Grow the input with its content.
+  // Grow the input with its content. Measure again when its width changes,
+  // including when a collapsed sidebar opens: a hidden input measures as zero.
   useLayoutEffect(() => {
     const input = inputRef.current
     if (!input) return
-    input.style.height = 'auto'
-    input.style.height = `${Math.min(input.scrollHeight, 200)}px`
+    const fit = () => {
+      if (input.offsetWidth === 0) return
+      input.style.height = 'auto'
+      input.style.height = `${Math.min(input.scrollHeight, 200)}px`
+    }
+    fit()
+    let width = input.offsetWidth
+    const observer = new ResizeObserver(() => {
+      if (input.offsetWidth === width) return
+      width = input.offsetWidth
+      fit()
+    })
+    observer.observe(input)
+    return () => observer.disconnect()
   }, [text])
 
   function updateMention(value: string, caret: number) {

@@ -50,9 +50,12 @@ export function jobLabel(job: JobOut): string {
   return job.company_name ? `${job.title} · ${job.company_name}` : job.title
 }
 
-function pdfFilename(name: string): string {
-  const base = name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\.pdf$/i, '').trim() || 'Resume'
-  return `${base.slice(0, 100)}.pdf`
+export const MAX_FILENAME_LENGTH = 100
+
+// A file name without its extension, minus characters file systems reject.
+export function cleanFilename(name: string): string {
+  return name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').replace(/\.pdf$/i, '').trim()
+    .slice(0, MAX_FILENAME_LENGTH)
 }
 
 function historyFrom(messages: ChatMessage[]): ChatTurn[] {
@@ -126,18 +129,29 @@ export function useResumeEditor({ resumeId, userId, opened }: Options) {
     setMessages((current) => [...current, { id: crypto.randomUUID(), role: 'notice', local: true, ...notice }])
   }, [])
 
-  const defaultFilename = useCallback(() => {
-    const base = (opened.filename ?? 'Resume').replace(/\.pdf$/i, '')
-    const job = targetJobs[0]
-    return job ? `${base} - ${job.company_name || job.title}` : `${base} (edited)`
-  }, [opened.filename, targetJobs])
+  // Until the user names the file, it follows the original name and the tagged job.
+  const [customFilename, setCustomFilename] = useState<string | null>(null)
+  // Editing a copy that's already "(edited)" shouldn't produce "(edited) (edited)".
+  const originalBase = cleanFilename(opened.filename ?? '').replace(/\s*\(edited\)$/i, '') || 'Resume'
+  const firstJob = targetJobs[0]
+  const autoFilename = cleanFilename(firstJob
+    ? `${originalBase} - ${firstJob.company_name || firstJob.title}` : `${originalBase} (edited)`)
+  const filename = customFilename ?? autoFilename
 
-  const save = useCallback(async (filename?: string | null, blocks?: ResumeBlock[]) => {
+  // Called when the name field loses focus; an empty name goes back to automatic.
+  const commitFilename = useCallback(() => {
+    setCustomFilename((current) => (current === null ? null : cleanFilename(current) || null))
+  }, [])
+
+  const save = useCallback(async (requestedName?: string | null, blocks?: ResumeBlock[]) => {
     if (savingRef.current) return
     savingRef.current = true
     setSaving(true)
     const content = blocks ?? trackedRef.current.blocks
-    const name = pdfFilename(filename || defaultFilename())
+    // A name from "save resume as …" or the AI also becomes the field's value.
+    const requested = requestedName ? cleanFilename(requestedName) : ''
+    if (requested) setCustomFilename(requested)
+    const name = `${requested || cleanFilename(filename) || autoFilename}.pdf`
     try {
       const pdf = await renderResumePdf(resumeId, { blocks: content })
       const file = new File([pdf], name, { type: 'application/pdf' })
@@ -156,7 +170,7 @@ export function useResumeEditor({ resumeId, userId, opened }: Options) {
       savingRef.current = false
       setSaving(false)
     }
-  }, [defaultFilename, notify, resumeId, userId])
+  }, [autoFilename, filename, notify, resumeId, userId])
 
   const send = useCallback(async (raw: string) => {
     const text = raw.trim()
@@ -269,7 +283,11 @@ export function useResumeEditor({ resumeId, userId, opened }: Options) {
     save,
     saving,
     dirty,
-    defaultFilename,
+    // The file name shown and used for saving and downloading, without ".pdf".
+    filename,
+    setFilename: setCustomFilename,
+    commitFilename,
+    pdfName: `${cleanFilename(filename) || autoFilename}.pdf`,
     lastEdit,
     undoableTurnId,
     undoTurn,

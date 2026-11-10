@@ -1,108 +1,201 @@
-import { AtSign, Briefcase, CheckCircle2, ChevronRight, Loader2, Send, Sparkles, Square, Undo2, X, XCircle } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
-import { Link } from 'react-router-dom'
-import { CLEANUP_PROMPT, jobLabel, type ChatMessage, type EditSummary } from '../../hooks/useResumeEditor'
-import type { JobOut } from '../../types/api'
+import {
+  AtSign,
+  Briefcase,
+  CheckCircle2,
+  ChevronRight,
+  Loader2,
+  Send,
+  Sparkles,
+  Square,
+  Undo2,
+  X,
+  XCircle,
+} from "lucide-react";
+
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent,
+} from "react";
+
+import { Link } from "react-router-dom";
+
+import {
+  CLEANUP_PROMPT,
+  jobLabel,
+  type ChatMessage,
+  type EditSummary,
+} from "../../hooks/useResumeEditor";
+
+import type { JobOut } from "../../types/api";
 
 const SUGGESTIONS = [
-  { label: 'General cleanup', text: CLEANUP_PROMPT },
-  { label: 'Tailor to a saved job', text: 'Tailor my resume for @' },
-  { label: 'Fit on one page', text: 'Tighten my resume so it fits on one page without losing the strongest points.' },
-  { label: 'Review it', text: 'What are the weakest parts of my resume, and how would you fix them? Don\'t edit yet.' },
-]
-const MENTION = /(^|\s)@([^\s@]*)$/
-const MAX_MENTION_OPTIONS = 6
+  { label: "General cleanup", text: CLEANUP_PROMPT },
+  { label: "Tailor to a saved job", text: "Tailor my resume for @" },
+  {
+    label: "Fit on one page",
+    text: "Tighten my resume so it fits on one page without losing the strongest points.",
+  },
+  {
+    label: "Review it",
+    text: "What are the weakest parts of my resume, and how would you fix them? Don't edit yet.",
+  },
+];
+const MENTION = /(^|\s)@([^\s@]*)$/;
+const MAX_MENTION_OPTIONS = 6;
 
 interface Props {
-  messages: ChatMessage[]
-  aiEnabled: boolean
-  streaming: boolean
-  saving: boolean
-  savedJobs: JobOut[] | null
-  targetJobs: JobOut[]
-  maxTargetJobs: number
-  undoableTurnId: string | null
-  onSend: (text: string) => void
-  onStop: () => void
-  onAddJob: (job: JobOut) => void
-  onRemoveJob: (jobId: string) => void
-  onUndo: (turnId: string) => void
-  onFocusBlock: (blockId: string) => void
+  messages: ChatMessage[];
+  aiEnabled: boolean;
+  streaming: boolean;
+  saving: boolean;
+  savedJobs: JobOut[] | null;
+  targetJobs: JobOut[];
+  maxTargetJobs: number;
+  undoableTurnId: string | null;
+  onSend: (text: string) => void;
+  onStop: () => void;
+  onAddJob: (job: JobOut) => void;
+  onRemoveJob: (jobId: string) => void;
+  onUndo: (turnId: string) => void;
+  onFocusBlock: (blockId: string) => void;
 }
 
-function Message({ message, undoable, onUndo, onFocusBlock }: {
-  message: ChatMessage
-  undoable: boolean
-  onUndo: () => void
-  onFocusBlock: (blockId: string) => void
+function Message({
+  message,
+  undoable,
+  onUndo,
+  onFocusBlock,
+}: {
+  message: ChatMessage;
+  undoable: boolean;
+  onUndo: () => void;
+  onFocusBlock: (blockId: string) => void;
 }) {
-  if (message.role === 'notice') {
-    const Icon = message.tone === 'error' ? XCircle : CheckCircle2
+  if (message.role === "notice") {
+    const Icon = message.tone === "error" ? XCircle : CheckCircle2;
     return (
-      <div role={message.tone === 'error' ? 'alert' : 'status'}
-        className={`flex items-start gap-2 rounded-lg px-3 py-2 text-sm ${message.tone === 'error' ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800'}`}>
+      <div
+        role={message.tone === "error" ? "alert" : "status"}
+        className={`flex items-start gap-2 rounded-lg px-3 py-2 text-sm ${message.tone === "error" ? "bg-red-50 text-red-800" : "bg-emerald-50 text-emerald-800"}`}
+      >
         <Icon size={16} className="mt-0.5 shrink-0" aria-hidden />
         <p>
           {message.content}
-          {message.link && <> <Link to={message.link.to} className="font-medium underline">{message.link.label}</Link></>}
+          {message.link && (
+            <>
+              {" "}
+              <Link to={message.link.to} className="font-medium underline">
+                {message.link.label}
+              </Link>
+            </>
+          )}
         </p>
       </div>
-    )
+    );
   }
 
-  if (message.role === 'user') {
+  if (message.role === "user") {
     return (
       <div className="ml-8 space-y-1">
-        <p className="whitespace-pre-wrap rounded-2xl rounded-br-sm bg-gray-900 px-3 py-2 text-sm text-white">{message.content}</p>
+        <p className="whitespace-pre-wrap rounded-2xl rounded-br-sm bg-gray-900 px-3 py-2 text-sm text-white">
+          {message.content}
+        </p>
         {message.jobs && message.jobs.length > 0 && (
-          <p className="text-right text-xs text-gray-500">Tailoring for {message.jobs.map((job) => job.label).join(', ')}</p>
+          <p className="text-right text-xs text-gray-500">
+            Tailoring for {message.jobs.map((job) => job.label).join(", ")}
+          </p>
         )}
       </div>
-    )
+    );
   }
 
-  const edits = message.edits ?? []
+  const edits = message.edits ?? [];
   return (
     <div className="mr-4 space-y-2">
       <div className="rounded-2xl rounded-bl-sm border border-gray-200 bg-white px-3 py-2 text-sm">
-        {message.content
-          ? <p className="whitespace-pre-wrap">{message.content}</p>
-          : message.status === 'streaming' && edits.length === 0 && <p className="text-gray-500">Reading your resume…</p>}
-        {message.status === 'streaming' && (
-          <p role="status" className="mt-1 flex items-center gap-1.5 text-xs text-gray-500">
+        {message.content ? (
+          <p className="whitespace-pre-wrap">{message.content}</p>
+        ) : (
+          message.status === "streaming" &&
+          edits.length === 0 && (
+            <p className="text-gray-500">Reading your resume…</p>
+          )
+        )}
+        {message.status === "streaming" && (
+          <p
+            role="status"
+            className="mt-1 flex items-center gap-1.5 text-xs text-gray-500"
+          >
             <Loader2 size={12} className="animate-spin" aria-hidden />
-            {edits.length > 0 ? `Editing… ${edits.length} change${edits.length === 1 ? '' : 's'} so far` : 'Working…'}
+            {edits.length > 0
+              ? `Editing… ${edits.length} change${edits.length === 1 ? "" : "s"} so far`
+              : "Working…"}
           </p>
         )}
-        {message.status === 'stopped' && <p className="mt-1 text-xs text-gray-500">Stopped. Changes made so far were kept.</p>}
-        {message.error && <p role="alert" className="mt-1 text-xs text-red-700">{message.error}</p>}
+        {message.status === "stopped" && (
+          <p className="mt-1 text-xs text-gray-500">
+            Stopped. Changes made so far were kept.
+          </p>
+        )}
+        {message.error && (
+          <p role="alert" className="mt-1 text-xs text-red-700">
+            {message.error}
+          </p>
+        )}
       </div>
       {edits.length > 0 && (
-        <EditList message={message} edits={edits} undoable={undoable} onUndo={onUndo} onFocusBlock={onFocusBlock} />
+        <EditList
+          message={message}
+          edits={edits}
+          undoable={undoable}
+          onUndo={onUndo}
+          onFocusBlock={onFocusBlock}
+        />
       )}
     </div>
-  )
+  );
 }
 
-function EditList({ message, edits, undoable, onUndo, onFocusBlock }: {
-  message: ChatMessage
-  edits: EditSummary[]
-  undoable: boolean
-  onUndo: () => void
-  onFocusBlock: (blockId: string) => void
+function EditList({
+  message,
+  edits,
+  undoable,
+  onUndo,
+  onFocusBlock,
+}: {
+  message: ChatMessage;
+  edits: EditSummary[];
+  undoable: boolean;
+  onUndo: () => void;
+  onFocusBlock: (blockId: string) => void;
 }) {
-  const [expanded, setExpanded] = useState(true)
+  const [expanded, setExpanded] = useState(true);
   return (
     <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs">
       <div className="flex items-center justify-between gap-2">
-        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
-          className="inline-flex items-center gap-1 font-medium text-gray-700 hover:text-gray-900">
-          <ChevronRight size={12} className={expanded ? 'rotate-90' : ''} aria-hidden />
-          {edits.length} change{edits.length === 1 ? '' : 's'}{message.undone ? ' (undone)' : ''}
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+          className="inline-flex items-center gap-1 font-medium text-gray-700 hover:text-gray-900"
+        >
+          <ChevronRight
+            size={12}
+            className={expanded ? "rotate-90" : ""}
+            aria-hidden
+          />
+          {edits.length} change{edits.length === 1 ? "" : "s"}
+          {message.undone ? " (undone)" : ""}
         </button>
         {undoable && !message.undone && (
-          <button type="button" onClick={onUndo}
-            className="inline-flex items-center gap-1 rounded-md border border-gray-300 px-2 py-0.5 font-medium hover:bg-gray-100">
+          <button
+            type="button"
+            onClick={onUndo}
+            className="inline-flex items-center gap-1 rounded-md border border-gray-300 px-2 py-0.5 font-medium hover:bg-gray-100"
+          >
             <Undo2 size={12} aria-hidden /> Undo
           </button>
         )}
@@ -111,156 +204,203 @@ function EditList({ message, edits, undoable, onUndo, onFocusBlock }: {
         <ul className="mt-2 flex flex-wrap gap-1.5">
           {edits.map((edit) => (
             <li key={edit.id}>
-              <button type="button" disabled={message.undone || edit.action === 'delete'}
+              <button
+                type="button"
+                disabled={message.undone || edit.action === "delete"}
                 onClick={() => onFocusBlock(edit.blockId)}
-                title={edit.action === 'delete' || message.undone ? undefined : 'Show in the preview'}
-                className="rounded-full bg-gray-100 px-2 py-0.5 text-left text-gray-700 hover:bg-gray-200 disabled:cursor-default disabled:hover:bg-gray-100">
-                {edit.action === 'delete' ? 'Removed: ' : edit.action === 'insert' ? 'Added: ' : edit.action === 'move' ? 'Moved: ' : ''}
-                {edit.reason || 'Edit'}
+                title={
+                  edit.action === "delete" || message.undone
+                    ? undefined
+                    : "Show in the preview"
+                }
+                className="rounded-full bg-gray-100 px-2 py-0.5 text-left text-gray-700 hover:bg-gray-200 disabled:cursor-default disabled:hover:bg-gray-100"
+              >
+                {edit.action === "delete"
+                  ? "Removed: "
+                  : edit.action === "insert"
+                    ? "Added: "
+                    : edit.action === "move"
+                      ? "Moved: "
+                      : ""}
+                {edit.reason || "Edit"}
               </button>
             </li>
           ))}
         </ul>
       )}
     </div>
-  )
+  );
 }
 
 export default function EditorChat(props: Props) {
-  const { messages, aiEnabled, streaming, saving, savedJobs, targetJobs, maxTargetJobs } = props
-  const [text, setText] = useState(aiEnabled ? CLEANUP_PROMPT : '')
-  const [mention, setMention] = useState<{ query: string; start: number } | null>(null)
-  const [activeOption, setActiveOption] = useState(0)
-  const inputRef = useRef<HTMLTextAreaElement>(null)
-  const listRef = useRef<HTMLDivElement>(null)
-  const pinnedToBottom = useRef(true)
+  const {
+    messages,
+    aiEnabled,
+    streaming,
+    saving,
+    savedJobs,
+    targetJobs,
+    maxTargetJobs,
+  } = props;
+  const [text, setText] = useState(aiEnabled ? CLEANUP_PROMPT : "");
+  const [mention, setMention] = useState<{
+    query: string;
+    start: number;
+  } | null>(null);
+  const [activeOption, setActiveOption] = useState(0);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const pinnedToBottom = useRef(true);
 
   const options = mention
-    ? (savedJobs ?? []).filter((job) => !targetJobs.some((target) => target.id === job.id))
-        .filter((job) => jobLabel(job).toLowerCase().includes(mention.query.toLowerCase()))
+    ? (savedJobs ?? [])
+        .filter((job) => !targetJobs.some((target) => target.id === job.id))
+        .filter((job) =>
+          jobLabel(job).toLowerCase().includes(mention.query.toLowerCase()),
+        )
         .slice(0, MAX_MENTION_OPTIONS)
-    : []
-  const busy = streaming || saving
+    : [];
+  const busy = streaming || saving;
 
   // Keep the newest message in view unless the user scrolled up to read.
   useLayoutEffect(() => {
-    const list = listRef.current
-    if (list && pinnedToBottom.current) list.scrollTop = list.scrollHeight
-  }, [messages])
+    const list = listRef.current;
+    if (list && pinnedToBottom.current) list.scrollTop = list.scrollHeight;
+  }, [messages]);
 
   // Grow the input with its content. Measure again when its width changes,
   // including when a collapsed sidebar opens: a hidden input measures as zero.
   useLayoutEffect(() => {
-    const input = inputRef.current
-    if (!input) return
+    const input = inputRef.current;
+    if (!input) return;
     const fit = () => {
-      if (input.offsetWidth === 0) return
-      input.style.height = 'auto'
-      input.style.height = `${Math.min(input.scrollHeight, 200)}px`
-    }
-    fit()
-    let width = input.offsetWidth
+      if (input.offsetWidth === 0) return;
+      input.style.height = "auto";
+      input.style.height = `${Math.min(input.scrollHeight, 200)}px`;
+    };
+    fit();
+    let width = input.offsetWidth;
     const observer = new ResizeObserver(() => {
-      if (input.offsetWidth === width) return
-      width = input.offsetWidth
-      fit()
-    })
-    observer.observe(input)
-    return () => observer.disconnect()
-  }, [text])
+      if (input.offsetWidth === width) return;
+      width = input.offsetWidth;
+      fit();
+    });
+    observer.observe(input);
+    return () => observer.disconnect();
+  }, [text]);
 
   function updateMention(value: string, caret: number) {
-    const match = MENTION.exec(value.slice(0, caret))
-    const next = match ? { query: match[2], start: caret - match[2].length - 1 } : null
-    if (next?.query !== mention?.query) setActiveOption(0)
-    setMention(next)
+    const match = MENTION.exec(value.slice(0, caret));
+    const next = match
+      ? { query: match[2], start: caret - match[2].length - 1 }
+      : null;
+    if (next?.query !== mention?.query) setActiveOption(0);
+    setMention(next);
   }
 
   function handleChange(event: ChangeEvent<HTMLTextAreaElement>) {
-    setText(event.target.value)
-    updateMention(event.target.value, event.target.selectionStart)
+    setText(event.target.value);
+    updateMention(event.target.value, event.target.selectionStart);
   }
 
   function pick(job: JobOut) {
-    if (!mention) return
-    const before = text.slice(0, mention.start)
-    const after = text.slice(mention.start + 1 + mention.query.length)
-    const inserted = `@${job.title} `
-    const next = `${before}${inserted}${after.replace(/^\s+/, '')}`
-    setText(next)
-    setMention(null)
-    props.onAddJob(job)
+    if (!mention) return;
+    const before = text.slice(0, mention.start);
+    const after = text.slice(mention.start + 1 + mention.query.length);
+    const inserted = `@${job.title} `;
+    const next = `${before}${inserted}${after.replace(/^\s+/, "")}`;
+    setText(next);
+    setMention(null);
+    props.onAddJob(job);
     requestAnimationFrame(() => {
-      const caret = before.length + inserted.length
-      inputRef.current?.focus()
-      inputRef.current?.setSelectionRange(caret, caret)
-    })
+      const caret = before.length + inserted.length;
+      inputRef.current?.focus();
+      inputRef.current?.setSelectionRange(caret, caret);
+    });
   }
 
   function submit() {
-    if (!text.trim() || busy) return
-    props.onSend(text)
-    setText('')
-    setMention(null)
-    pinnedToBottom.current = true
+    if (!text.trim() || busy) return;
+    props.onSend(text);
+    setText("");
+    setMention(null);
+    pinnedToBottom.current = true;
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (mention) {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        setMention(null)
-        return
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMention(null);
+        return;
       }
       if (options.length > 0) {
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-          event.preventDefault()
-          const step = event.key === 'ArrowDown' ? 1 : -1
-          setActiveOption((index) => (index + step + options.length) % options.length)
-          return
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          const step = event.key === "ArrowDown" ? 1 : -1;
+          setActiveOption(
+            (index) => (index + step + options.length) % options.length,
+          );
+          return;
         }
-        if (event.key === 'Enter' || event.key === 'Tab') {
-          event.preventDefault()
-          pick(options[activeOption])
-          return
+        if (event.key === "Enter" || event.key === "Tab") {
+          event.preventDefault();
+          pick(options[activeOption]);
+          return;
         }
       }
     }
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault()
-      submit()
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
+      submit();
     }
   }
 
   function applySuggestion(value: string) {
-    setText(value)
+    setText(value);
     requestAnimationFrame(() => {
-      const input = inputRef.current
-      if (!input) return
-      input.focus()
-      input.setSelectionRange(value.length, value.length)
-      updateMention(value, value.length)
-    })
+      const input = inputRef.current;
+      if (!input) return;
+      input.focus();
+      input.setSelectionRange(value.length, value.length);
+      updateMention(value, value.length);
+    });
   }
 
-  const showSuggestions = aiEnabled && !busy && !messages.some((message) => message.role === 'user')
+  const showSuggestions =
+    aiEnabled && !busy && !messages.some((message) => message.role === "user");
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4"
+      <div
+        ref={listRef}
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4"
         onScroll={(event) => {
-          const list = event.currentTarget
-          pinnedToBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 40
-        }}>
+          const list = event.currentTarget;
+          pinnedToBottom.current =
+            list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+        }}
+      >
         {messages.map((message) => (
-          <Message key={message.id} message={message}
+          <Message
+            key={message.id}
+            message={message}
             undoable={message.id === props.undoableTurnId}
             onUndo={() => props.onUndo(message.id)}
-            onFocusBlock={props.onFocusBlock} />
+            onFocusBlock={props.onFocusBlock}
+          />
         ))}
         {saving && (
-          <p role="status" className="flex items-center gap-1.5 text-xs text-gray-500">
-            <Loader2 size={12} className="animate-spin" aria-hidden /> Saving to your documents…
+          <p
+            role="status"
+            className="flex items-center gap-1.5 text-xs text-gray-500"
+          >
+            <Loader2 size={12} className="animate-spin" aria-hidden /> Saving to
+            your documents…
           </p>
         )}
       </div>
@@ -269,8 +409,12 @@ export default function EditorChat(props: Props) {
         {showSuggestions && (
           <div className="mb-2 flex flex-wrap gap-1.5">
             {SUGGESTIONS.map((suggestion) => (
-              <button key={suggestion.label} type="button" onClick={() => applySuggestion(suggestion.text)}
-                className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-100">
+              <button
+                key={suggestion.label}
+                type="button"
+                onClick={() => applySuggestion(suggestion.text)}
+                className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-100"
+              >
                 <Sparkles size={12} aria-hidden /> {suggestion.label}
               </button>
             ))}
@@ -281,10 +425,18 @@ export default function EditorChat(props: Props) {
           <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
             <span className="text-gray-500">Tailoring for</span>
             {targetJobs.map((job) => (
-              <span key={job.id} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 py-0.5 pl-2 pr-1 text-indigo-800">
+              <span
+                key={job.id}
+                className="inline-flex items-center gap-1 rounded-full bg-indigo-50 py-0.5 pl-2 pr-1 text-indigo-800"
+              >
                 <Briefcase size={12} aria-hidden /> {jobLabel(job)}
-                <button type="button" aria-label={`Stop tailoring for ${jobLabel(job)}`} disabled={busy}
-                  onClick={() => props.onRemoveJob(job.id)} className="rounded-full p-0.5 hover:bg-indigo-100">
+                <button
+                  type="button"
+                  aria-label={`Stop tailoring for ${jobLabel(job)}`}
+                  disabled={busy}
+                  onClick={() => props.onRemoveJob(job.id)}
+                  className="rounded-full p-0.5 hover:bg-indigo-100"
+                >
                   <X size={12} aria-hidden />
                 </button>
               </span>
@@ -295,33 +447,62 @@ export default function EditorChat(props: Props) {
         <div className="relative">
           {mention && (
             <div className="absolute bottom-full left-0 z-10 mb-2 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg">
-              <p className="border-b border-gray-100 px-3 py-1.5 text-xs font-medium text-gray-500">Saved jobs</p>
+              <p className="border-b border-gray-100 px-3 py-1.5 text-xs font-medium text-gray-500">
+                Saved jobs
+              </p>
               {savedJobs === null ? (
-                <p className="px-3 py-2 text-sm text-gray-500">Loading saved jobs…</p>
+                <p className="px-3 py-2 text-sm text-gray-500">
+                  Loading saved jobs…
+                </p>
               ) : targetJobs.length >= maxTargetJobs ? (
-                <p className="px-3 py-2 text-sm text-gray-500">You can tailor for up to {maxTargetJobs} jobs at once.</p>
+                <p className="px-3 py-2 text-sm text-gray-500">
+                  You can tailor for up to {maxTargetJobs} jobs at once.
+                </p>
               ) : options.length === 0 ? (
                 <p className="px-3 py-2 text-sm text-gray-500">
-                  {savedJobs.length === 0
-                    ? <>No saved jobs yet. <Link to="/jobs" className="underline">Find jobs to save</Link>.</>
-                    : 'No saved jobs match.'}
+                  {savedJobs.length === 0 ? (
+                    <>
+                      No saved jobs yet.{" "}
+                      <Link to="/jobs" className="underline">
+                        Find jobs to save
+                      </Link>
+                      .
+                    </>
+                  ) : (
+                    "No saved jobs match."
+                  )}
                 </p>
               ) : (
                 <ul role="listbox" id="mention-options" aria-label="Saved jobs">
                   {options.map((job, index) => (
-                    <li key={job.id} id={`mention-${job.id}`} role="option" aria-selected={index === activeOption}
-                      onPointerDown={(event) => { event.preventDefault(); pick(job) }}
+                    <li
+                      key={job.id}
+                      id={`mention-${job.id}`}
+                      role="option"
+                      aria-selected={index === activeOption}
+                      onPointerDown={(event) => {
+                        event.preventDefault();
+                        pick(job);
+                      }}
                       onPointerEnter={() => setActiveOption(index)}
-                      className={`cursor-pointer px-3 py-2 text-sm ${index === activeOption ? 'bg-gray-100' : ''}`}>
+                      className={`cursor-pointer px-3 py-2 text-sm ${index === activeOption ? "bg-gray-100" : ""}`}
+                    >
                       <span className="font-medium">{job.title}</span>
-                      {job.company_name && <span className="text-gray-500"> · {job.company_name}</span>}
+                      {job.company_name && (
+                        <span className="text-gray-500">
+                          {" "}
+                          · {job.company_name}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>
               )}
             </div>
           )}
-          <label htmlFor="editor-message" className="sr-only">Message the AI editor</label>
+          <label htmlFor="editor-message" className="sr-only">
+            Message the AI editor
+          </label>
           <div className="flex items-end gap-2 rounded-xl border border-gray-300 bg-white p-2 focus-within:border-gray-500">
             <textarea
               id="editor-message"
@@ -330,32 +511,55 @@ export default function EditorChat(props: Props) {
               value={text}
               onChange={handleChange}
               onKeyDown={handleKeyDown}
-              onClick={(event) => updateMention(event.currentTarget.value, event.currentTarget.selectionStart)}
+              onClick={(event) =>
+                updateMention(
+                  event.currentTarget.value,
+                  event.currentTarget.selectionStart,
+                )
+              }
               onBlur={() => setMention(null)}
-              placeholder={aiEnabled ? 'Ask for changes, or type @ to tailor to a saved job' : 'Type "save resume" to save'}
+              placeholder={
+                aiEnabled
+                  ? "Ask for changes, or type @ to tailor to a saved job"
+                  : 'Type "save resume" to save'
+              }
               role="combobox"
               aria-expanded={mention !== null && options.length > 0}
               aria-controls="mention-options"
-              aria-activedescendant={mention && options[activeOption] ? `mention-${options[activeOption].id}` : undefined}
+              aria-activedescendant={
+                mention && options[activeOption]
+                  ? `mention-${options[activeOption].id}`
+                  : undefined
+              }
               className="max-h-[200px] min-h-[2.5rem] flex-1 resize-none bg-transparent text-sm outline-none"
             />
             {streaming ? (
-              <button type="button" onClick={props.onStop} aria-label="Stop"
-                className="rounded-lg bg-gray-900 p-2 text-white hover:bg-gray-700">
+              <button
+                type="button"
+                onClick={props.onStop}
+                aria-label="Stop"
+                className="rounded-lg bg-gray-900 p-2 text-white hover:bg-gray-700"
+              >
                 <Square size={16} aria-hidden />
               </button>
             ) : (
-              <button type="button" onClick={submit} disabled={!text.trim() || saving} aria-label="Send"
-                className="rounded-lg bg-gray-900 p-2 text-white hover:bg-gray-700 disabled:opacity-40">
+              <button
+                type="button"
+                onClick={submit}
+                disabled={!text.trim() || saving}
+                aria-label="Send"
+                className="rounded-lg bg-gray-900 p-2 text-white hover:bg-gray-700 disabled:opacity-40"
+              >
                 <Send size={16} aria-hidden />
               </button>
             )}
           </div>
           <p className="mt-1.5 flex items-center gap-1 text-[11px] text-gray-500">
-            <AtSign size={11} aria-hidden /> to tag a saved job · “save resume” saves to your documents · Shift+Enter for a new line
+            <AtSign size={11} aria-hidden /> to tag a saved job · “save resume”
+            saves to your documents · Shift+Enter for a new line
           </p>
         </div>
       </div>
     </div>
-  )
+  );
 }

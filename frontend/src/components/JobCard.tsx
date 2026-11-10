@@ -25,7 +25,7 @@ function formatPostedDate(value: string | null) {
   return `Posted ${date.toLocaleDateString(undefined, { dateStyle: 'medium' })}`
 }
 
-export default function JobCard({ job }: { job: JobOut }) {
+export default function JobCard({ job, detail = false }: { job: JobOut; detail?: boolean }) {
   const employment = job.employment_type
   const tags = [
     employment && (employmentLabels[employment.toLowerCase().replace(/[^a-z]/g, '')] ?? employment),
@@ -38,9 +38,13 @@ export default function JobCard({ job }: { job: JobOut }) {
   return (
     <article className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-gray-200 bg-white p-5">
       <div className="space-y-2">
-        <h2 className="text-lg font-semibold">
-          <Link to={`/jobs/${job.id}`} className="hover:underline">{job.title}</Link>
-        </h2>
+        {detail ? (
+          <h1 className="text-lg font-semibold">{job.title}</h1>
+        ) : (
+          <h2 className="text-lg font-semibold">
+            <Link to={`/jobs/${job.id}`} className="hover:underline">{job.title}</Link>
+          </h2>
+        )}
         <p className="text-sm text-gray-700">{job.company_name || 'Company not listed'}</p>
         {location && <p className="flex items-center gap-1 text-sm text-gray-600"><MapPin size={14} aria-hidden />{location}</p>}
         {tags.length > 0 && (

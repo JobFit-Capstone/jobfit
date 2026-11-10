@@ -64,17 +64,23 @@ export default function ForYouJobs() {
       )}
       {resume && jobs.length === 0 && <p>No recommendations are available yet. You can search for jobs above.</p>}
       {resume && ranked.slice(0, 12).map((job) => (
-        <article key={job.job_id} className="space-y-2 rounded-xl border border-gray-200 bg-white p-4">
+        <article key={job.job_id} className="relative space-y-2 rounded-xl border border-gray-200 bg-white p-4 hover:border-gray-400">
           <div>
-            <h3 className="font-semibold">{job.title}</h3>
+            <h3 className="font-semibold">
+              <Link
+                to={`/jobs/${job.job_id}`}
+                className="after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2"
+              >
+                {job.title}
+              </Link>
+            </h3>
             <p className="text-sm text-gray-600">{job.company || 'Company not listed'}</p>
           </div>
           {job.matching_skills.length > 0 && (
             <p className="text-sm">Skills in both your resume and this posting: {job.matching_skills.slice(0, 4).join(', ')}</p>
           )}
           <div className="flex flex-wrap gap-4 text-sm">
-            <Link className="underline" to={`/jobs/${job.job_id}`}>View job</Link>
-            <Link className="underline" to={`/analyze?job=${job.job_id}&resume=${resume.resume_id}`}>
+            <Link className="relative underline" to={`/analyze?job=${job.job_id}&resume=${resume.resume_id}`}>
               Compare with this resume
             </Link>
           </div>

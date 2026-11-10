@@ -39,7 +39,7 @@ export default function Layout() {
                 className={({ isActive }) =>
                   isActive
                     ? "font-semibold text-gray-900"
-                    : "text-gray-500 hover:text-gray-900"
+                    : "text-gray-500 hover:text-gray-900 motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-in-out"
                 }
               >
                 {item.label}

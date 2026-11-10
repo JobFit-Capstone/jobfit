@@ -7,9 +7,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from config.settings import settings
 from database.session import sync_engine
 from routers.resume_router import router as resumes_router
+from routers.resume_editor_router import router as resume_editor_router
 from routers.job_router import router as jobs_router
 from routers.match_router import history_router
 from routers.match_router import router as matches_router
+from routers.profile_router import router as profile_router
 
 app = FastAPI(
     title="JobFit API",
@@ -25,14 +27,19 @@ app.add_middleware(
 )
 
 app.include_router(resumes_router)
+app.include_router(resume_editor_router)
 app.include_router(jobs_router)
 app.include_router(matches_router)
 app.include_router(history_router)
+app.include_router(profile_router)
 
 # Tables and columns used by resume uploads, job search, and embeddings.
 # Each SELECT checks the schema without loading any user data.
 REQUIRED_SCHEMA = {
-    "profiles": "id, full_name, email, created_at",
+    "profiles": (
+        "id, full_name, email, first_name, last_name, phone, location, "
+        "linkedin_url, portfolio_url, created_at, updated_at"
+    ),
     "resumes": "id, user_id, file_name, raw_text, created_at",
     "resume_sections": "id, resume_id, section_type, content, sort_order",
     "skills": "id, name",

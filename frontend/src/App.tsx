@@ -11,7 +11,10 @@ import JobDetailPage from "./pages/JobDetailPage";
 import JobsPage from "./pages/JobsPage";
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
+import ProfilePage from "./pages/ProfilePage";
+import ResumeEditorPage from "./pages/ResumeEditorPage";
 import SavedPage from "./pages/SavedPage";
+import SettingsPage from "./pages/SettingsPage";
 import SignupPage from "./pages/SignupPage";
 import UploadPage from "./pages/UploadPage";
 
@@ -34,6 +37,9 @@ function App() {
               <Route path="/history" element={<HistoryPage />} />
               <Route path="/upload" element={<UploadPage />} />
               <Route path="/documents" element={<DocumentsPage />} />
+              <Route path="/documents/:id/edit" element={<ResumeEditorPage />} />
+              <Route path="/profile" element={<ProfilePage />} />
+              <Route path="/settings" element={<SettingsPage />} />
               <Route path="/analyze" element={<AnalyzePage />} />
               <Route path="/analyses/:id" element={<AnalysisDetailPage />} />
             </Route>

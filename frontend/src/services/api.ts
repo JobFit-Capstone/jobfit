@@ -1,5 +1,4 @@
 import { mockAnalysis } from '../mocks/analysis'
-import { mockProfile } from '../mocks/profile'
 import { mockResume } from '../mocks/resume'
 import type {
   AnalysisResponse,
@@ -9,10 +8,12 @@ import type {
   JobSearchResponse,
   JobMatch,
   Profile,
+  ProfileUpdate,
   ResumeListResponse,
   ResumeResponse,
   ResumeUploadResponse,
 } from '../types/api'
+import type { EditorChatRequest, EditorDocumentResponse, EditorEvent, ResumeDocument } from '../types/editor'
 import { supabase } from './supabase'
 
 // Keep fixtures for API areas that do not have backend routes yet.
@@ -149,9 +150,10 @@ export function getAnalysis(id: string): Promise<AnalysisResponse> {
   return request<AnalysisResponse>(`/api/analyses/${id}`)
 }
 
-export function getProfile(): Promise<Profile> {
-  if (USE_MOCKS) return mock(mockProfile)
-  return request<Profile>('/api/profile')
+export const getProfile = () => request<Profile>('/api/profile')
+
+export function updateProfile(changes: ProfileUpdate) {
+  return request<Profile>('/api/profile', { method: 'PATCH', body: JSON.stringify(changes) })
 }
 
 
@@ -180,7 +182,8 @@ export function matchJob(resumeId: string, jobId: string): Promise<JobMatch> {
 
 export const getJob = (id: string) => request<JobDetail>(`/api/jobs/${encodeURIComponent(id)}`)
 export const getSavedJobs = () => request<JobOut[]>('/api/jobs/saved')
-export const getAnalysisHistory = () => request<AnalysisHistoryItem[]>('/api/analyses')
+export const getAnalysisHistory = (limit?: number) =>
+  request<AnalysisHistoryItem[]>(limit ? `/api/analyses?limit=${limit}` : '/api/analyses')
 export const getAnalysisDetail = (id: string) =>
   request<AnalysisHistoryItem>(`/api/analyses/${encodeURIComponent(id)}`)
 
@@ -197,6 +200,74 @@ export function analyzeDescription(resumeId: string, title: string, description:
 
 export function deleteResume(id: string) {
   return request<void>(`/api/resumes/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+// The original PDF gives the editor better structure; without it the backend
+// falls back to the text saved at upload.
+export function openResumeEditor(resumeId: string, pdf: Blob | null): Promise<EditorDocumentResponse> {
+  const form = new FormData()
+  if (pdf) form.append('file', pdf, 'resume.pdf')
+  return request<EditorDocumentResponse>(`/api/resumes/${encodeURIComponent(resumeId)}/editor`, {
+    method: 'POST',
+    body: form,
+  })
+}
+
+export async function renderResumePdf(resumeId: string, document: ResumeDocument): Promise<Blob> {
+  const token = await getAccessToken()
+  const headers = new Headers({ 'Content-Type': 'application/json' })
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  const response = await fetch(`${API_BASE_URL}/api/resumes/${encodeURIComponent(resumeId)}/editor/pdf`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ document }),
+  })
+  if (!response.ok) throw toApiError(response.status, response.statusText, parseBody(await response.text()))
+  return response.blob()
+}
+
+// Streams server-sent events from the editor chat. Resolves when the stream ends.
+export async function streamEditorChat(
+  resumeId: string,
+  body: EditorChatRequest,
+  onEvent: (event: EditorEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const token = await getAccessToken()
+  const headers = new Headers({ 'Content-Type': 'application/json', Accept: 'text/event-stream' })
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/api/resumes/${encodeURIComponent(resumeId)}/editor/chat`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal,
+    })
+  } catch (error) {
+    if (signal.aborted) throw error
+    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.', null)
+  }
+  if (!response.ok || !response.body) {
+    throw toApiError(response.status, response.statusText, parseBody(await response.text()))
+  }
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += value
+    let boundary: number
+    while ((boundary = buffer.indexOf('\n\n')) !== -1) {
+      const chunk = buffer.slice(0, boundary)
+      buffer = buffer.slice(boundary + 2)
+      const data = chunk.split('\n').filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).trimStart()).join('\n')
+      if (data) onEvent(JSON.parse(data) as EditorEvent)
+    }
+  }
 }
 
 export async function getJobsForYou() {

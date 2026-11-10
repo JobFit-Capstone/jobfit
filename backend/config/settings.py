@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     embedding_dim: int = 1024
     jsearch_api_key: SecretStr | None = None
 
+    # The AI resume editor is disabled when no key is set.
+    anthropic_api_key: SecretStr | None = None
+    anthropic_model: str = "claude-opus-5-5"
+
     @field_validator("database_url")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:

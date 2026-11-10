@@ -1,6 +1,8 @@
 import { Settings, SquareArrowRightExit, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import type { Users } from "../types/types";
+import Avatar from "./Avatar";
 
 interface ProfileDropdownProps {
   user: Users;
@@ -10,14 +12,6 @@ interface ProfileDropdownProps {
 export function ProfileDropdown({ user, onLogout }: ProfileDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const initials =
-    user.name
-      .trim()
-      .split(/\s+/)
-      .map((part) => part[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase() || "U";
 
   useEffect(() => {
     function closeOnOutsideClick(event: MouseEvent) {
@@ -39,11 +33,7 @@ export function ProfileDropdown({ user, onLogout }: ProfileDropdownProps) {
         aria-haspopup="menu"
         aria-expanded={isOpen}
       >
-        {
-          <span className="flex size-9 items-center justify-center rounded-full bg-indigo-600 text-sm font-semibold text-white">
-            {initials}
-          </span>
-        }
+        <Avatar name={user.name} />
         <svg
           aria-hidden="true"
           viewBox="0 0 20 20"
@@ -72,24 +62,24 @@ export function ProfileDropdown({ user, onLogout }: ProfileDropdownProps) {
           </div>
 
           <div className="py-1">
-            <a
+            <Link
               role="menuitem"
-              href="#profile"
+              to="/profile"
               onClick={() => setIsOpen(false)}
               className="flex items-center gap-3 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
             >
               <User size={16} aria-hidden="true" />
               Your Profile
-            </a>
-            <a
+            </Link>
+            <Link
               role="menuitem"
-              href="#settings"
+              to="/settings"
               onClick={() => setIsOpen(false)}
               className="flex items-center gap-3 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
             >
               <Settings size={16} aria-hidden="true" />
               Settings
-            </a>
+            </Link>
           </div>
 
           <div className="py-1">

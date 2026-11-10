@@ -1,0 +1,71 @@
+from datetime import datetime, timezone
+from uuid import uuid4
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from auth.dependencies import get_current_profile_id
+from database.session import get_sync_db
+from routers.match_router import history_router
+
+
+@pytest.fixture
+def setup():
+    profile_id = uuid4()
+    calls = []
+    row = {
+        "id": uuid4(), "title": "Frontend Engineer", "filename": "resume.pdf",
+        "overall_score": 72.5, "keyword_score": 60.0, "semantic_score": None,
+        "matched_keywords": ["react"], "missing_keywords": ["graphql"],
+        "created_at": datetime(2026, 11, 9, tzinfo=timezone.utc),
+    }
+
+    class Result:
+        def mappings(self):
+            return self
+
+        def all(self):
+            return [row]
+
+    class Session:
+        def execute(self, statement, params):
+            calls.append((str(statement), params))
+            return Result()
+
+    app = FastAPI()
+    app.include_router(history_router)
+    app.dependency_overrides[get_current_profile_id] = lambda: profile_id
+    app.dependency_overrides[get_sync_db] = Session
+    return TestClient(app), profile_id, calls
+
+
+def test_history_without_limit_returns_every_analysis(setup):
+    client, profile_id, calls = setup
+
+    response = client.get("/api/analyses")
+
+    assert response.status_code == 200
+    assert [item["title"] for item in response.json()] == ["Frontend Engineer"]
+    sql, params = calls[0]
+    assert "LIMIT" not in sql
+    assert params == {"user_id": profile_id}
+
+
+def test_history_limit_returns_only_the_newest(setup):
+    client, profile_id, calls = setup
+
+    response = client.get("/api/analyses", params={"limit": 5})
+
+    assert response.status_code == 200
+    sql, params = calls[0]
+    assert sql.rstrip().endswith("ORDER BY matches.created_at DESC, matches.id LIMIT :limit")
+    assert params == {"user_id": profile_id, "limit": 5}
+
+
+@pytest.mark.parametrize("limit", [0, -1, 101, "five"])
+def test_history_rejects_out_of_range_limit(setup, limit):
+    client, _, calls = setup
+
+    assert client.get("/api/analyses", params={"limit": limit}).status_code == 422
+    assert calls == []

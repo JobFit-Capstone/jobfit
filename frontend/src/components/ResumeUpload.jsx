@@ -57,8 +57,8 @@ const ResumeUpload = () => {
     <div>
       <input type="file" accept="application/pdf" onChange={handleFileChange} />
       {file && <p>{file.name}</p>}
-      {error && <p style={{ color: "red" }}>{error}</p>}
-      {successMessage && <p style={{ color: "green" }}>{successMessage}</p>}
+      {error && <p className="text-red-700">{error}</p>}
+      {successMessage && <p className="text-green-700">{successMessage}</p>}
       <button onClick={handleUpload} disabled={status === "uploading"}>
         {status === "uploading" ? "Uploading..." : "Upload Resume"}
       </button>

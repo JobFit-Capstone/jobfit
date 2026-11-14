@@ -9,7 +9,27 @@ type Field = "current" | "next" | "confirm";
 
 const EMPTY: Record<Field, string> = { current: "", next: "", confirm: "" };
 
+// Accounts created through Google have no JobFit password to change.
 export default function ChangePasswordForm() {
+  const { session } = useAuth();
+  const identities = session?.user.identities;
+  const hasPassword = !identities || identities.some((identity) => identity.provider === "email");
+
+  if (!hasPassword) {
+    return (
+      <SectionCard id="password" icon={KeyRound} title="Password">
+        <p className="text-sm text-gray-600">
+          You sign in with Google, so there's no JobFit password to change. Manage your password in your Google
+          account.
+        </p>
+      </SectionCard>
+    );
+  }
+
+  return <PasswordForm />;
+}
+
+function PasswordForm() {
   const { changePassword } = useAuth();
   const [values, setValues] = useState(EMPTY);
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});

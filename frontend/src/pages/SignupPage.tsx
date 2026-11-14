@@ -1,14 +1,16 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import AuthCard from '../components/AuthCard'
 import FormField from '../components/FormField'
+import GoogleButton, { OrDivider } from '../components/auth/GoogleButton'
 import { useAuth } from '../context/AuthContext'
 import { errorMessage, MIN_PASSWORD_LENGTH, validateEmail } from '../utils/validation'
+import { clearOAuthError, readOAuthError } from '../utils/oauthError'
 
 type Field = 'email' | 'password' | 'confirmPassword'
 
 export default function SignupPage() {
-  const { signUp } = useAuth()
+  const { signUp, signInWithGoogle } = useAuth()
   const navigate = useNavigate()
 
   const [email, setEmail] = useState('')
@@ -21,7 +23,18 @@ export default function SignupPage() {
   })
   const [submitted, setSubmitted] = useState(false)
   const [pending, setPending] = useState(false)
-  const [formError, setFormError] = useState<string | null>(null)
+  const [formError, setFormError] = useState<string | null>(readOAuthError)
+  const [googlePending, setGooglePending] = useState(false)
+
+  useEffect(() => {
+    if (readOAuthError()) clearOAuthError()
+
+    // Coming back from Google with the Back button can restore this page from the
+    // browser cache with the button still saying "Redirecting"; reset it.
+    const resetGoogle = (event: PageTransitionEvent) => { if (event.persisted) setGooglePending(false) }
+    window.addEventListener('pageshow', resetGoogle)
+    return () => window.removeEventListener('pageshow', resetGoogle)
+  }, [])
   const [confirmationSentTo, setConfirmationSentTo] = useState<string | null>(null)
 
   const errors: Record<Field, string | undefined> = {
@@ -39,6 +52,17 @@ export default function SignupPage() {
   }
   const shown = (field: Field) => (touched[field] || submitted ? errors[field] : undefined)
   const markTouched = (field: Field) => () => setTouched((t) => ({ ...t, [field]: true }))
+
+  async function handleGoogle() {
+    setFormError(null)
+    setGooglePending(true)
+    try {
+      await signInWithGoogle()
+    } catch (error) {
+      setFormError(errorMessage(error))
+      setGooglePending(false)
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -83,6 +107,8 @@ export default function SignupPage() {
 
   return (
     <AuthCard title="Create your account" footer={footer}>
+      <GoogleButton label="Sign up with Google" onClick={handleGoogle} pending={googlePending} disabled={pending} />
+      <OrDivider />
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <FormField
           id="email"
@@ -123,7 +149,7 @@ export default function SignupPage() {
 
         <button
           type="submit"
-          disabled={pending}
+          disabled={pending || googlePending}
           className="w-full rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {pending ? 'Creating account…' : 'Sign up'}

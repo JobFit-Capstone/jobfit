@@ -2,10 +2,12 @@ import { mockAnalysis } from '../mocks/analysis'
 import { mockResume } from '../mocks/resume'
 import type {
   AnalysisResponse,
+  AnalysisDetail,
   AnalysisHistoryItem,
   JobDetail,
   JobOut,
   JobSearchResponse,
+  JobSkillOverlap,
   JobMatch,
   Profile,
   ProfileUpdate,
@@ -115,6 +117,11 @@ export function uploadResume(file: File, onProgress: (percent: number) => void):
   return uploadWithProgress<ResumeUploadResponse>('/api/resumes/upload', form, onProgress)
 }
 
+export function getJobSkillOverlap(jobId: string, resumeId?: string): Promise<JobSkillOverlap | null> {
+  const query = resumeId ? `?${new URLSearchParams({ resume_id: resumeId })}` : ''
+  return request<JobSkillOverlap | null>(`/api/jobs/${jobId}/skill-overlap${query}`)
+}
+
 export interface JobSearchParams {
   query: string
   location?: string
@@ -185,7 +192,7 @@ export const getSavedJobs = () => request<JobOut[]>('/api/jobs/saved')
 export const getAnalysisHistory = (limit?: number) =>
   request<AnalysisHistoryItem[]>(limit ? `/api/analyses?limit=${limit}` : '/api/analyses')
 export const getAnalysisDetail = (id: string) =>
-  request<AnalysisHistoryItem>(`/api/analyses/${encodeURIComponent(id)}`)
+  request<AnalysisDetail>(`/api/analyses/${encodeURIComponent(id)}`)
 
 export function setJobSaved(id: string, saved: boolean) {
   return request<void>(`/api/jobs/saved/${id}`, { method: saved ? 'PUT' : 'DELETE' })

@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime
 
 from database.base import Base
+from libraries.jobs.compensation import display_salary
 from sqlalchemy import (
     Boolean,
     DateTime,
@@ -91,6 +92,10 @@ class Job(Base):
 
     company: Mapped[Company | None] = relationship(back_populates="jobs")
     job_source: Mapped[JobSource] = relationship()
+
+    @property
+    def display_salary(self) -> str | None:
+        return display_salary(self.salary_text, self.description)
 
     @property
     def company_name(self) -> str | None:

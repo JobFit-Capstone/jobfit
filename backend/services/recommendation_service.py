@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from dtos.match_dtos import JobMatch, RecommendationsResponse
 from libraries.embeddings.text_builder import content_hash, job_text, resume_text
+from libraries.jobs.compensation import display_salary
 from models.embedding import Embedding
 from models.job import Job
 from models.resume import Resume
@@ -61,7 +62,9 @@ class RecommendationService:
         )
         return JobMatch(
             resume_id=resume.id, job_id=job.id, title=job.title,
-            company=job.company_name, cosine_similarity=similarity,
+            company=job.company_name,
+            salary_text=display_salary(job.salary_text, job.description),
+            cosine_similarity=similarity,
             embedding_model=vector.model, **scores.to_dict(),
         )
 

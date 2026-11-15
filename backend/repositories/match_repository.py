@@ -24,6 +24,12 @@ class MatchRepository:
     def resume_vector(self, resume_id: UUID) -> Embedding | None:
         return self.db.scalar(select(Embedding).where(Embedding.resume_id == resume_id))
 
+    def latest_resume(self, user_id: UUID) -> Resume | None:
+        return self.db.scalar(
+            select(Resume).where(Resume.user_id == user_id)
+            .order_by(Resume.created_at.desc(), Resume.id).limit(1)
+        )
+
     def candidates(self, vector: Embedding, limit: int, job_id: UUID | None = None):
         # The migration installs pgvector in extensions. Qualify the operator so
         # matching works even when the connection search_path is only public.

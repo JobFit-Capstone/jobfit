@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import ResumeSummary from '../components/ResumeSummary'
 import { ErrorMessage, SLOW_SERVER_MESSAGE } from '../components/StatusMessage'
 import { useSlowRequest } from '../hooks/useSlowRequest'
@@ -29,6 +29,8 @@ function rejectionReason(file: File): string | null {
 
 export default function UploadPage() {
   const { session } = useAuth()
+  const [params] = useSearchParams()
+  const jobId = params.get('job')
   const inputRef = useRef<HTMLInputElement>(null)
   const [status, setStatus] = useState<Status>('idle')
   const [file, setFile] = useState<File | null>(null)
@@ -151,10 +153,12 @@ export default function UploadPage() {
               Upload a different resume
             </button>
             <Link
-              to="/analyze"
+              to={jobId ? `/documents/${result.resume_id}/edit?${new URLSearchParams({ job: jobId })}` : '/jobs'}
+              aria-disabled={jobId && storingPdf ? true : undefined}
+              onClick={(event) => { if (jobId && storingPdf) event.preventDefault() }}
               className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
             >
-              Analyze against a job →
+              {jobId ? 'Tailor resume with AI' : 'Find jobs'}
             </Link>
           </div>
         </div>

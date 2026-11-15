@@ -12,6 +12,7 @@ class JobMatch(BaseModel):
     job_id: UUID
     title: str
     company: str | None
+    salary_text: str | None = None
     overall_score: float = Field(ge=0, le=100)
     keyword_score: float = Field(ge=0, le=100)
     tfidf_score: float = Field(ge=0, le=100)
@@ -28,6 +29,13 @@ class RecommendationsResponse(BaseModel):
     items: list[JobMatch]
     candidate_limit: int
     skipped_candidates: int
+
+
+class JobSkillOverlap(BaseModel):
+    resume_id: UUID
+    resume_filename: str | None
+    matching_skills: list[str]
+    missing_skills: list[str]
 
 
 class ManualAnalysisInput(BaseModel):
@@ -47,3 +55,13 @@ class AnalysisHistoryItem(BaseModel):
     matched_keywords: list[str] | None
     missing_keywords: list[str] | None
     created_at: datetime
+
+
+class KeywordEvidence(BaseModel):
+    keyword: str
+    posting_excerpt: str | None
+    resume_excerpt: str | None
+
+
+class AnalysisDetail(AnalysisHistoryItem):
+    keyword_evidence: list[KeywordEvidence]

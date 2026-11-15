@@ -28,6 +28,13 @@ def setup():
         def all(self):
             return [row]
 
+        def one_or_none(self):
+            return {
+                **row,
+                "posting_text": "Build interfaces with React.\nExperience with GraphQL.",
+                "resume_text": "Used Reactivity in a tutorial.\nBuilt a React dashboard.",
+            }
+
     class Session:
         def execute(self, statement, params):
             calls.append((str(statement), params))
@@ -69,3 +76,25 @@ def test_history_rejects_out_of_range_limit(setup, limit):
 
     assert client.get("/api/analyses", params={"limit": limit}).status_code == 422
     assert calls == []
+
+
+def test_detail_returns_keyword_evidence_from_owned_analysis(setup):
+    client, profile_id, calls = setup
+    analysis_id = uuid4()
+
+    response = client.get(f"/api/analyses/{analysis_id}")
+
+    assert response.status_code == 200
+    assert response.json()["keyword_evidence"] == [
+        {
+            "keyword": "react",
+            "posting_excerpt": "Build interfaces with React.",
+            "resume_excerpt": "Built a React dashboard.",
+        },
+        {
+            "keyword": "graphql",
+            "posting_excerpt": "Experience with GraphQL.",
+            "resume_excerpt": None,
+        },
+    ]
+    assert calls[0][1] == {"user_id": profile_id, "analysis_id": analysis_id}

@@ -33,7 +33,6 @@ import type { JobOut } from "../../types/api";
 
 const SUGGESTIONS = [
   { label: "General cleanup", text: CLEANUP_PROMPT },
-  { label: "Tailor to a saved job", text: "Tailor my resume for @" },
   {
     label: "Fit on one page",
     text: "Tighten my resume so it fits on one page without losing the strongest points.",
@@ -45,6 +44,11 @@ const SUGGESTIONS = [
 ];
 const MENTION = /(^|\s)@([^\s@]*)$/;
 const MAX_MENTION_OPTIONS = 6;
+const TAILOR_TO_TARGET = {
+  label: "Tailor to this job",
+  text: "Tailor my resume for the selected job. Emphasize my relevant experience and skills using the facts already in my resume.",
+};
+const TAILOR_TO_SAVED = { label: "Tailor to a saved job", text: "Tailor my resume for @" };
 
 interface Props {
   messages: ChatMessage[];
@@ -408,7 +412,7 @@ export default function EditorChat(props: Props) {
       <div className="border-t border-gray-200 bg-white p-3">
         {showSuggestions && (
           <div className="mb-2 flex flex-wrap gap-1.5">
-            {SUGGESTIONS.map((suggestion) => (
+            {[targetJobs.length === 1 ? TAILOR_TO_TARGET : TAILOR_TO_SAVED, ...SUGGESTIONS].map((suggestion) => (
               <button
                 key={suggestion.label}
                 type="button"

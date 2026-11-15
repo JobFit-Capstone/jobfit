@@ -77,9 +77,10 @@ interface Options {
   resumeId: string
   userId: string
   opened: EditorDocumentResponse
+  targetJob?: JobOut
 }
 
-export function useResumeEditor({ resumeId, userId, opened }: Options) {
+export function useResumeEditor({ resumeId, userId, opened, targetJob }: Options) {
   const [tracked, setTracked] = useState<TrackedDocument>(() => emptyTracking(opened.document.blocks))
   const [messages, setMessages] = useState<ChatMessage[]>(() => [{
     id: 'welcome',
@@ -88,11 +89,13 @@ export function useResumeEditor({ resumeId, userId, opened }: Options) {
     status: 'done',
     content: opened.ai_enabled
       ? `Your resume is loaded${opened.source === 'text' ? ' from its saved text, so some formatting may need cleanup' : ''}. ` +
-        'Send the cleanup request below, or ask for anything else. Type @ to tailor it to one of your saved jobs, ' +
+        (targetJob
+          ? `You can tailor it for ${jobLabel(targetJob)} with the suggestion below, `
+          : 'Send the cleanup request below, or type @ to tailor it to one of your saved jobs, ') +
         'and say "save resume" when you\'re happy with it.'
       : 'AI editing isn\'t set up on this server, so the chat is unavailable. You can still preview, download, and save the resume.',
   }])
-  const [targetJobs, setTargetJobs] = useState<JobOut[]>([])
+  const [targetJobs, setTargetJobs] = useState<JobOut[]>(() => targetJob ? [targetJob] : [])
   const [streaming, setStreaming] = useState(false)
   const [saving, setSaving] = useState(false)
   const [savedJson, setSavedJson] = useState(() => JSON.stringify(opened.document.blocks))

@@ -1,6 +1,6 @@
 import { Bookmark, LoaderCircle } from 'lucide-react'
 import { useState } from 'react'
-import { useSavedJobs } from '../context/SavedJobsContext'
+import { useSavedJobs } from '../context/useSavedJobs'
 import type { JobOut } from '../types/api'
 
 export default function SaveButton({ job }: { job: JobOut }) {

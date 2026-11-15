@@ -27,7 +27,7 @@ def setup():
     )
     job = SimpleNamespace(
         id=uuid4(), title="Python developer", company_name="Acme",
-        description="Python SQL", is_remote=None,
+        description="Python SQL", is_remote=None, salary_text="$45–$55/hr",
     )
     job_vector = SimpleNamespace(
         model=model, content_hash=content_hash(job_text(job), model, "document"),
@@ -147,6 +147,8 @@ def test_routes_authenticate_and_use_authenticated_owner(setup):
     user_id = uuid4()
     app.dependency_overrides[get_current_profile_id] = lambda: user_id
     assert client.get(f"{url}/recommendations?limit=0").status_code == 422
-    assert client.get(f"{url}/recommendations?user_id={uuid4()}").status_code == 200
+    response = client.get(f"{url}/recommendations?user_id={uuid4()}")
+    assert response.status_code == 200
+    assert response.json()["items"][0]["salary_text"] == "$45–$55/hr"
     repository.owned_resume.assert_called_once_with(resume.id, user_id)
     assert client.post(f"{url}/matches/{job.id}").status_code == 200

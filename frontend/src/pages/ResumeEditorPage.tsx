@@ -2,35 +2,40 @@ import {
   ArrowLeft, CheckCheck, Download, Eye, FileText, Loader2, PanelRightClose, Pencil, Save, Sparkles,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import EditorChat from '../components/editor/EditorChat'
 import ResumePreview from '../components/editor/ResumePreview'
 import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
 import { useAuth } from '../context/AuthContext'
-import { useSavedJobs } from '../context/SavedJobsContext'
+import { useSavedJobs } from '../context/useSavedJobs'
 import { useApi } from '../hooks/useApi'
 import { MAX_FILENAME_LENGTH, useResumeEditor } from '../hooks/useResumeEditor'
 import { useSlowRequest } from '../hooks/useSlowRequest'
-import { openResumeEditor, renderResumePdf } from '../services/api'
+import { getJob, openResumeEditor, renderResumePdf } from '../services/api'
 import { loadResumePdf } from '../services/resumeStorage'
+import type { JobOut } from '../types/api'
 import type { EditorDocumentResponse, ResumeBlock } from '../types/editor'
 import { highlightOf, markAllReviewed } from '../utils/resumeDocument'
 import { errorMessage } from '../utils/validation'
 
 export default function ResumeEditorPage() {
   const { id } = useParams()
+  const [params] = useSearchParams()
+  const jobId = params.get('job')
   const { session } = useAuth()
   const userId = session?.user.id
   if (!id || !userId) return <LoadingMessage />
-  return <EditorLoader key={`${userId}/${id}`} resumeId={id} userId={userId} />
+  return <EditorLoader key={`${userId}/${id}/${jobId ?? ''}`} resumeId={id} userId={userId} jobId={jobId} />
 }
 
-function EditorLoader({ resumeId, userId }: { resumeId: string; userId: string }) {
+function EditorLoader({ resumeId, userId, jobId }: { resumeId: string; userId: string; jobId: string | null }) {
   const load = useCallback(async () => {
+    const targetJob = jobId ? await getJob(jobId) : undefined
     // Older resumes may have no stored PDF; the backend then uses the saved text.
     const pdf = await loadResumePdf(userId, resumeId).catch(() => null)
-    return openResumeEditor(resumeId, pdf)
-  }, [resumeId, userId])
+    const opened = await openResumeEditor(resumeId, pdf)
+    return { opened, targetJob }
+  }, [jobId, resumeId, userId])
   const { data, error, retry } = useApi(load)
   const slow = useSlowRequest(!data && !error)
 
@@ -38,12 +43,13 @@ function EditorLoader({ resumeId, userId }: { resumeId: string; userId: string }
     return (
       <div className="space-y-4">
         <ErrorMessage message={error} onRetry={retry} />
+        {jobId && <Link to={`/documents/${resumeId}/edit`} className="block text-sm underline">Open editor without a job</Link>}
         <Link to="/documents" className="text-sm underline">Back to documents</Link>
       </div>
     )
   }
   if (!data) return <LoadingMessage label="Preparing your resume…" slow={slow} />
-  return <ResumeEditor resumeId={resumeId} userId={userId} opened={data} />
+  return <ResumeEditor resumeId={resumeId} userId={userId} opened={data.opened} targetJob={data.targetJob} />
 }
 
 // Renders the actual PDF for the "PDF" view, refreshing shortly after edits.
@@ -81,8 +87,9 @@ function usePdfPreview(resumeId: string, blocks: ResumeBlock[], active: boolean)
 const CHAT_OPEN_KEY = 'jobfit:editorChatOpen'
 
 // Remembers whether the chat sidebar was collapsed. Storage can be unavailable.
-function useChatOpen() {
+function useChatOpen(startOpen: boolean) {
   const [open, setOpen] = useState(() => {
+    if (startOpen) return true
     try {
       return localStorage.getItem(CHAT_OPEN_KEY) !== 'false'
     } catch {
@@ -100,10 +107,12 @@ function useChatOpen() {
   return [open, update] as const
 }
 
-function ResumeEditor({ resumeId, userId, opened }: { resumeId: string; userId: string; opened: EditorDocumentResponse }) {
-  const editor = useResumeEditor({ resumeId, userId, opened })
+function ResumeEditor({ resumeId, userId, opened, targetJob }: {
+  resumeId: string; userId: string; opened: EditorDocumentResponse; targetJob?: JobOut
+}) {
+  const editor = useResumeEditor({ resumeId, userId, opened, targetJob })
   const { jobs: savedJobs } = useSavedJobs()
-  const [chatOpen, setChatOpen] = useChatOpen()
+  const [chatOpen, setChatOpen] = useChatOpen(Boolean(targetJob))
   const [view, setView] = useState<'preview' | 'pdf'>('preview')
   const [showChanges, setShowChanges] = useState(true)
   const [focus, setFocus] = useState<{ blockId: string; at: number } | null>(null)
@@ -151,8 +160,9 @@ function ResumeEditor({ resumeId, userId, opened }: { resumeId: string; userId: 
     <div className={`grid grid-cols-1 lg:h-full lg:grid-rows-[auto_minmax(0,1fr)] lg:transition-[grid-template-columns] lg:duration-300 lg:ease-in-out motion-reduce:transition-none ${
       chatOpen ? 'lg:grid-cols-[minmax(0,1fr)_460px] xl:grid-cols-[minmax(0,1fr)_520px]' : 'lg:grid-cols-[minmax(0,1fr)_0px]'}`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-gray-200 bg-white px-4 py-2.5 lg:col-start-1 lg:row-start-1">
-        <Link to="/documents" className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900">
-          <ArrowLeft size={16} aria-hidden /> Documents
+        <Link to={targetJob ? `/jobs/${targetJob.id}?${new URLSearchParams({ resume: resumeId })}` : '/documents'}
+          className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900">
+          <ArrowLeft size={16} aria-hidden /> {targetJob ? 'Back to job' : 'Documents'}
         </Link>
         <div className="min-w-0 flex-1">
           <h1 className="sr-only">Improve {opened.filename || 'resume'}</h1>

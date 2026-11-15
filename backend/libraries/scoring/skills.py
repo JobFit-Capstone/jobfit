@@ -12,16 +12,30 @@ DEFAULT_SKILLS = (
 )
 
 
-def _skill_present(text: str, skill: str) -> bool:
-    escaped = re.escape(skill)
-    return re.search(r"(?<!\w)" + escaped + r"(?!\w)", text, re.IGNORECASE) is not None
+def _skill_match(text: str, skill: str) -> re.Match[str] | None:
+    return re.search(r"(?<!\w)" + re.escape(skill) + r"(?!\w)", text, re.IGNORECASE)
+
+
+def keyword_excerpt(text: str, keyword: str) -> str | None:
+    """Show the first line containing the keyword, with bounded context."""
+    for raw_line in text.splitlines():
+        line = " ".join(raw_line.split())
+        match = _skill_match(line, keyword)
+        if match is None:
+            continue
+        start = max(0, match.start() - 72)
+        end = min(len(line), match.end() + 72)
+        prefix = "…" if start > 0 else ""
+        suffix = "…" if end < len(line) else ""
+        return prefix + line[start:end].strip() + suffix
+    return None
 
 
 def extract_skills(
     text: str, vocabulary: tuple[str, ...] = DEFAULT_SKILLS
 ) -> list[str]:
     """Return recognized vocabulary items found in text, in stable order."""
-    return sorted({skill.lower() for skill in vocabulary if _skill_present(text, skill)})
+    return sorted({skill.lower() for skill in vocabulary if _skill_match(text, skill)})
 
 
 def keyword_score(

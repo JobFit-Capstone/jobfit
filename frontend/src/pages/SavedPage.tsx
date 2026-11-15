@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import JobCard from '../components/JobCard'
 import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
-import { useSavedJobs } from '../context/SavedJobsContext'
+import { useSavedJobs } from '../context/useSavedJobs'
 import { useSlowRequest } from '../hooks/useSlowRequest'
 
 export default function SavedPage() {

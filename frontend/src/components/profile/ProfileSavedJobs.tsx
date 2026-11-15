@@ -1,7 +1,7 @@
 import { Bookmark, BookmarkX, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useSavedJobs } from "../../context/SavedJobsContext";
+import { useSavedJobs } from "../../context/useSavedJobs";
 import type { JobOut } from "../../types/api";
 import { ErrorMessage, LoadingMessage } from "../StatusMessage";
 import SectionCard from "../SectionCard";

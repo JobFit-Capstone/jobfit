@@ -32,6 +32,7 @@ def test_all_job_routes_use_the_synchronous_database_dependency():
 
     assert {route.path for route in routes} == {
         "/api/jobs", "/api/jobs/search", "/api/jobs/saved", "/api/jobs/saved/{job_id}", "/api/jobs/{job_id}",
+        "/api/jobs/{job_id}/skill-overlap",
     }
     for route in routes:
         uses_sync_session = any(
@@ -98,6 +99,58 @@ def test_get_job_rejects_non_uuid(client):
     assert client.get("/api/jobs/not-a-uuid").status_code == 422
 
 
+@pytest.mark.parametrize("use_selected_resume", [False, True])
+def test_job_skill_overlap_uses_the_selected_or_latest_owned_resume(client, monkeypatch, use_selected_resume):
+    from auth.dependencies import get_current_profile_id
+
+    user_id, resume_id, job_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    client.app.dependency_overrides[get_current_profile_id] = lambda: user_id
+    resume = SimpleNamespace(id=resume_id, raw_text="JavaScript, Python and SQL", file_name="resume.pdf")
+
+    def latest_resume(self, owner):
+        assert not use_selected_resume
+        assert owner == user_id
+        return resume
+
+    def owned_resume(self, selected, owner):
+        assert use_selected_resume
+        assert (selected, owner) == (resume_id, user_id)
+        return resume
+
+    monkeypatch.setattr(job_router.MatchRepository, "latest_resume", latest_resume)
+    monkeypatch.setattr(job_router.MatchRepository, "owned_resume", owned_resume)
+    monkeypatch.setattr(
+        job_router, "fetch_job",
+        lambda db, selected: SimpleNamespace(is_active=True, description="Java, Python and SQL")
+        if selected == job_id else None,
+    )
+
+    params = {"resume_id": str(resume_id)} if use_selected_resume else {}
+    response = client.get(f"/api/jobs/{job_id}/skill-overlap", params=params)
+    assert response.status_code == 200
+    assert response.json() == {
+        "resume_id": str(resume_id),
+        "resume_filename": "resume.pdf",
+        "matching_skills": ["python", "sql"],
+        "missing_skills": ["java"],
+    }
+
+
+def test_job_skill_overlap_handles_missing_resumes(client, monkeypatch):
+    from auth.dependencies import get_current_profile_id
+
+    client.app.dependency_overrides[get_current_profile_id] = uuid.uuid4
+    monkeypatch.setattr(job_router, "fetch_job", lambda db, job_id: SimpleNamespace(is_active=True))
+    monkeypatch.setattr(job_router.MatchRepository, "latest_resume", lambda self, user_id: None)
+    monkeypatch.setattr(job_router.MatchRepository, "owned_resume", lambda self, resume_id, user_id: None)
+    path = f"/api/jobs/{uuid.uuid4()}/skill-overlap"
+
+    response = client.get(path)
+    assert response.status_code == 200
+    assert response.json() is None
+    assert client.get(path, params={"resume_id": str(uuid.uuid4())}).status_code == 404
+
+
 @pytest.mark.parametrize("live_status", ["error", "provider_rate_limited", "provider_unconfigured", "quota_exhausted"])
 def test_search_preserves_provider_failure_notice(client, monkeypatch, live_status):
     from auth.dependencies import get_current_profile_id
@@ -117,6 +170,26 @@ def test_search_preserves_provider_failure_notice(client, monkeypatch, live_stat
     assert response.json()["live_status"] == live_status
     assert response.json()["quota_exhausted"] == (live_status == "quota_exhausted")
     assert captured["live"] is True
+
+
+def test_search_includes_salary_when_available(client, monkeypatch):
+    from auth.dependencies import get_current_profile_id
+    from services.job_search_service import SearchOutcome
+
+    client.app.dependency_overrides[get_current_profile_id] = uuid.uuid4
+    row = {
+        "id": uuid.uuid4(), "title": "Developer", "company_name": "Acme",
+        "location": None, "remote": None, "employment_type": None,
+        "posted_at": None, "apply_url": "https://example.com/jobs",
+        "source": "greenhouse", "salary_text": "$90,000–$110,000 per year",
+    }
+    monkeypatch.setattr(job_router, "perform_search", lambda *_args, **_kwargs:
+                        SearchOutcome([row], 1, 1, True, None, "cached"))
+
+    response = client.get("/api/jobs/search", params={"q": "developer"})
+
+    assert response.status_code == 200
+    assert response.json()["results"][0]["salary_text"] == row["salary_text"]
 
 
 def test_search_requires_authentication(client, monkeypatch):

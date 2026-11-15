@@ -6,7 +6,11 @@ from sqlalchemy.orm import Session
 
 from auth.dependencies import get_current_profile_id
 from database.session import get_sync_db
-from dtos.match_dtos import AnalysisHistoryItem, JobMatch, ManualAnalysisInput, RecommendationsResponse
+from dtos.match_dtos import (
+    AnalysisDetail, AnalysisHistoryItem, JobMatch, KeywordEvidence,
+    ManualAnalysisInput, RecommendationsResponse,
+)
+from libraries.scoring.skills import keyword_excerpt
 from models.job import Job
 from services.match_scoring_service import score_resume
 from repositories.match_repository import MatchRepository
@@ -72,10 +76,12 @@ def analyze_description(
 
 history_router = APIRouter(prefix="/api/analyses", tags=["matches"])
 
-HISTORY_QUERY = """
-    SELECT matches.id, jobs.title, resumes.file_name AS filename, matches.overall_score,
+HISTORY_FIELDS = """
+    matches.id, jobs.title, resumes.file_name AS filename, matches.overall_score,
            matches.keyword_score, matches.semantic_score, matches.matched_keywords,
            matches.missing_keywords, matches.created_at
+"""
+HISTORY_FROM = """
     FROM match_results AS matches
     JOIN jobs ON jobs.id = matches.job_id
     JOIN resumes ON resumes.id = matches.resume_id
@@ -89,7 +95,7 @@ def analysis_history(
     user_id: UUID = Depends(get_current_profile_id),
     db: Session = Depends(get_sync_db),
 ):
-    query = HISTORY_QUERY + " ORDER BY matches.created_at DESC, matches.id"
+    query = f"SELECT {HISTORY_FIELDS} {HISTORY_FROM} ORDER BY matches.created_at DESC, matches.id"
     params: dict[str, object] = {"user_id": user_id}
     if limit is not None:
         query += " LIMIT :limit"
@@ -97,14 +103,30 @@ def analysis_history(
     return db.execute(text(query), params).mappings().all()
 
 
-@history_router.get("/{analysis_id}", response_model=AnalysisHistoryItem)
+@history_router.get("/{analysis_id}", response_model=AnalysisDetail)
 def analysis_detail(
     analysis_id: UUID,
     user_id: UUID = Depends(get_current_profile_id),
     db: Session = Depends(get_sync_db),
 ):
-    result = db.execute(text(HISTORY_QUERY + " AND matches.id = :analysis_id"),
-                        {"user_id": user_id, "analysis_id": analysis_id}).mappings().one_or_none()
+    query = f"""
+        SELECT {HISTORY_FIELDS}, jobs.description AS posting_text, resumes.raw_text AS resume_text
+        {HISTORY_FROM} AND matches.id = :analysis_id
+    """
+    result = db.execute(
+        text(query), {"user_id": user_id, "analysis_id": analysis_id}
+    ).mappings().one_or_none()
     if result is None:
         raise HTTPException(404, "Analysis not found")
-    return result
+
+    matched = result["matched_keywords"] or []
+    missing = result["missing_keywords"] or []
+    evidence = [
+        KeywordEvidence(
+            keyword=keyword,
+            posting_excerpt=keyword_excerpt(result["posting_text"], keyword),
+            resume_excerpt=keyword_excerpt(result["resume_text"], keyword) if keyword in matched else None,
+        )
+        for keyword in dict.fromkeys(matched + missing)
+    ]
+    return AnalysisDetail(**result, keyword_evidence=evidence)

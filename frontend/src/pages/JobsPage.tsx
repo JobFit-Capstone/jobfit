@@ -1,8 +1,7 @@
 import ForYouJobs from '../components/ForYouJobs'
 import { useState } from 'react'
-import JobCard from '../components/JobCard'
+import JobBrowser from '../components/JobBrowser'
 import SearchBar from '../components/SearchBar'
-import CompareResumeButton from '../components/CompareResumeButton'
 import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
 import { useSlowRequest } from '../hooks/useSlowRequest'
 import { searchJobs } from '../services/api'
@@ -88,25 +87,13 @@ export default function JobsPage() {
           )}
 
           {results.results.length > 0 ? (
-            <ul className="divide-y divide-gray-200">
-              {results.results.map((job) => (
-                <li key={job.job_id} className="py-4">
-                  <JobCard job={{
-                    id: job.job_id,
-                    title: job.title,
-                    company_name: job.company,
-                    location: job.location,
-                    is_remote: job.remote,
-                    employment_type: job.employment_type,
-                    posted_at: job.posted_at,
-                    apply_url: job.apply_url,
-                    salary_text: null,
-                    department: null,
-                  }} />
-                  <CompareResumeButton jobId={job.job_id} />
-                </li>
-              ))}
-            </ul>
+            <JobBrowser jobs={results.results.map((job) => ({
+              id: job.job_id,
+              title: job.title,
+              company: job.company,
+              location: job.location,
+              salary: job.salary_text,
+            }))} />
           ) : !notice ? (
             <p className="rounded-lg border border-gray-200 bg-white p-6 text-center text-gray-600">
               No jobs found. Try a broader title or keyword.

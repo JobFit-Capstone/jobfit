@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from libraries.jobs.schemas import JobDescriptionSection
 
@@ -18,7 +18,9 @@ class JobOut(BaseModel):
     is_remote: bool | None = None
     department: str | None = None
     employment_type: str | None = None
-    salary_text: str | None = None
+    salary_text: str | None = Field(
+        default=None, validation_alias=AliasChoices("display_salary", "salary_text")
+    )
     apply_url: str | None = None
     posted_at: datetime | None = None
 

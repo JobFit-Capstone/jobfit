@@ -14,6 +14,7 @@ class JobSearchItem(BaseModel):
     location: str | None = None
     remote: bool | None = None
     employment_type: str | None = None
+    salary_text: str | None = None
     posted_at: datetime | None = None
     apply_url: str
     source: str  # canonical source: greenhouse | lever | ashby | jsearch

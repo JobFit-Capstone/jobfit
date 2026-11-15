@@ -29,7 +29,7 @@ export default function JobCard({ job, detail = false }: { job: JobOut; detail?:
   const employment = job.employment_type
   const tags = [
     employment && (employmentLabels[employment.toLowerCase().replace(/[^a-z]/g, '')] ?? employment),
-    job.salary_text,
+    job.salary_text?.trim() || 'Pay not listed',
     job.department,
   ].filter(Boolean)
   const location = [job.location, job.is_remote && 'Remote'].filter(Boolean).join(' · ')

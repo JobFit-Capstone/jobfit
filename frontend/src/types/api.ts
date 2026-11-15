@@ -59,6 +59,7 @@ export interface JobSearchItem {
   location: string | null
   remote: boolean | null
   employment_type: string | null
+  salary_text?: string | null
   posted_at: string | null
   apply_url: string
   source: string
@@ -126,6 +127,7 @@ export interface JobMatch {
   job_id: string
   title: string
   company: string | null
+  salary_text?: string | null
   overall_score: number
   keyword_score: number
   tfidf_score: number
@@ -156,6 +158,13 @@ export interface JobDetail extends JobOut {
   description_sections: { heading: string | null; category: string; text: string }[]
 }
 
+export interface JobSkillOverlap {
+  resume_id: string
+  resume_filename: string | null
+  matching_skills: string[]
+  missing_skills: string[]
+}
+
 export interface AnalysisHistoryItem {
   id: string
   title: string
@@ -166,4 +175,15 @@ export interface AnalysisHistoryItem {
   matched_keywords: string[] | null
   missing_keywords: string[] | null
   created_at: string
+}
+
+
+export interface KeywordEvidence {
+  keyword: string
+  posting_excerpt: string | null
+  resume_excerpt: string | null
+}
+
+export interface AnalysisDetail extends AnalysisHistoryItem {
+  keyword_evidence: KeywordEvidence[]
 }

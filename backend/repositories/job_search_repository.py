@@ -13,7 +13,8 @@ DATE_DAYS = {"today": 1, "3days": 3, "week": 7, "month": 30}
 _SELECT = """
     select j.id, j.title, c.name as company_name, j.location,
            j.is_remote as remote, j.posted_at, j.apply_url,
-           canonical_source.name as source, j.employment_type,
+           canonical_source.name as source, j.employment_type, j.salary_text,
+           case when nullif(btrim(j.salary_text), '') is null then j.description end as pay_description,
            coalesce(links.sources, '{}') as sources,
            coalesce(links.publishers, '{}') as publishers,
            coalesce(links.is_direct, false) as is_direct

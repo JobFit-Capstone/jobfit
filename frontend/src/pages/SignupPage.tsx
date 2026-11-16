@@ -1,114 +1,123 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import AuthCard from '../components/AuthCard'
-import FormField from '../components/FormField'
-import GoogleButton, { OrDivider } from '../components/auth/GoogleButton'
-import { useAuth } from '../context/AuthContext'
-import { errorMessage, MIN_PASSWORD_LENGTH, validateEmail } from '../utils/validation'
-import { clearOAuthError, readOAuthError } from '../utils/oauthError'
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import AuthCard from "../components/AuthCard";
+import FormField from "../components/FormField";
+import GoogleButton, { OrDivider } from "../components/auth/GoogleButton";
+import { useAuth } from "../context/AuthContext";
+import {
+  errorMessage,
+  MIN_PASSWORD_LENGTH,
+  validateEmail,
+} from "../utils/validation";
+import { clearOAuthError, readOAuthError } from "../utils/oauthError";
 
-type Field = 'email' | 'password' | 'confirmPassword'
+type Field = "email" | "password" | "confirmPassword";
 
 export default function SignupPage() {
-  const { signUp, signInWithGoogle } = useAuth()
-  const navigate = useNavigate()
+  const { signUp, signInWithGoogle } = useAuth();
+  const navigate = useNavigate();
 
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [touched, setTouched] = useState<Record<Field, boolean>>({
     email: false,
     password: false,
     confirmPassword: false,
-  })
-  const [submitted, setSubmitted] = useState(false)
-  const [pending, setPending] = useState(false)
-  const [formError, setFormError] = useState<string | null>(readOAuthError)
-  const [googlePending, setGooglePending] = useState(false)
+  });
+  const [submitted, setSubmitted] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [formError, setFormError] = useState<string | null>(readOAuthError);
+  const [googlePending, setGooglePending] = useState(false);
 
   useEffect(() => {
-    if (readOAuthError()) clearOAuthError()
+    if (readOAuthError()) clearOAuthError();
 
     // Coming back from Google with the Back button can restore this page from the
     // browser cache with the button still saying "Redirecting"; reset it.
-    const resetGoogle = (event: PageTransitionEvent) => { if (event.persisted) setGooglePending(false) }
-    window.addEventListener('pageshow', resetGoogle)
-    return () => window.removeEventListener('pageshow', resetGoogle)
-  }, [])
-  const [confirmationSentTo, setConfirmationSentTo] = useState<string | null>(null)
+    const resetGoogle = (event: PageTransitionEvent) => {
+      if (event.persisted) setGooglePending(false);
+    };
+    window.addEventListener("pageshow", resetGoogle);
+    return () => window.removeEventListener("pageshow", resetGoogle);
+  }, []);
+  const [confirmationSentTo, setConfirmationSentTo] = useState<string | null>(
+    null,
+  );
 
   const errors: Record<Field, string | undefined> = {
     email: validateEmail(email),
     password: !password
-      ? 'Password is required.'
+      ? "Password is required."
       : password.length < MIN_PASSWORD_LENGTH
         ? `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`
         : undefined,
     confirmPassword: !confirmPassword
-      ? 'Confirm your password.'
+      ? "Confirm your password."
       : confirmPassword !== password
-        ? 'Passwords do not match.'
+        ? "Passwords do not match."
         : undefined,
-  }
-  const shown = (field: Field) => (touched[field] || submitted ? errors[field] : undefined)
-  const markTouched = (field: Field) => () => setTouched((t) => ({ ...t, [field]: true }))
+  };
+  const shown = (field: Field) =>
+    touched[field] || submitted ? errors[field] : undefined;
+  const markTouched = (field: Field) => () =>
+    setTouched((t) => ({ ...t, [field]: true }));
 
   async function handleGoogle() {
-    setFormError(null)
-    setGooglePending(true)
+    setFormError(null);
+    setGooglePending(true);
     try {
-      await signInWithGoogle()
+      await signInWithGoogle();
     } catch (error) {
-      setFormError(errorMessage(error))
-      setGooglePending(false)
+      setFormError(errorMessage(error));
+      setGooglePending(false);
     }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSubmitted(true)
-    setFormError(null)
-    if (errors.email || errors.password || errors.confirmPassword) return
+    event.preventDefault();
+    setSubmitted(true);
+    setFormError(null);
+    if (errors.email || errors.password || errors.confirmPassword) return;
 
-    setPending(true)
+    setPending(true);
     try {
-      const { needsConfirmation } = await signUp(email.trim(), password)
+      const { needsConfirmation } = await signUp(email.trim(), password);
       if (needsConfirmation) {
-        setConfirmationSentTo(email.trim())
-        setPending(false)
+        setConfirmationSentTo(email.trim());
+        setPending(false);
       } else {
-        navigate('/', { replace: true })
+        navigate("/", { replace: true });
       }
     } catch (error) {
-      setFormError(errorMessage(error))
-      setPending(false)
+      setFormError(errorMessage(error));
+      setPending(false);
     }
   }
 
   const footer = (
     <>
-      Already have an account?{' '}
+      Already have an account?{" "}
       <Link to="/login" className="font-medium text-gray-900 underline">
         Log in
       </Link>
     </>
-  )
+  );
 
   if (confirmationSentTo) {
     return (
       <AuthCard title="Check your email" footer={footer}>
         <p className="text-sm text-gray-700">
-          We sent a confirmation link to <span className="font-medium">{confirmationSentTo}</span>. Confirm your
-          account, then log in.
+          We sent a confirmation link to{" "}
+          <span className="font-medium">{confirmationSentTo}</span>. Confirm
+          your account, then log in.
         </p>
       </AuthCard>
-    )
+    );
   }
 
   return (
     <AuthCard title="Create your account" footer={footer}>
-      <GoogleButton label="Sign up with Google" onClick={handleGoogle} pending={googlePending} disabled={pending} />
-      <OrDivider />
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <FormField
           id="email"
@@ -117,8 +126,8 @@ export default function SignupPage() {
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          onBlur={markTouched('email')}
-          error={shown('email')}
+          onBlur={markTouched("email")}
+          error={shown("email")}
         />
         <FormField
           id="password"
@@ -127,8 +136,8 @@ export default function SignupPage() {
           autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          onBlur={markTouched('password')}
-          error={shown('password')}
+          onBlur={markTouched("password")}
+          error={shown("password")}
         />
         <FormField
           id="confirmPassword"
@@ -137,12 +146,15 @@ export default function SignupPage() {
           autoComplete="new-password"
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
-          onBlur={markTouched('confirmPassword')}
-          error={shown('confirmPassword')}
+          onBlur={markTouched("confirmPassword")}
+          error={shown("confirmPassword")}
         />
 
         {formError && (
-          <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p
+            role="alert"
+            className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
+          >
             {formError}
           </p>
         )}
@@ -152,9 +164,16 @@ export default function SignupPage() {
           disabled={pending || googlePending}
           className="w-full rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {pending ? 'Creating account…' : 'Sign up'}
+          {pending ? "Creating account…" : "Sign up"}
         </button>
       </form>
+      <OrDivider />
+      <GoogleButton
+        label="Sign up with Google"
+        onClick={handleGoogle}
+        pending={googlePending}
+        disabled={pending}
+      />
     </AuthCard>
-  )
+  );
 }

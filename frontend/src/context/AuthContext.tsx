@@ -1,12 +1,13 @@
 import type { Session } from '@supabase/supabase-js'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { supabase } from '../services/supabase'
+import { isGoogleSignInEnabled, supabase } from '../services/supabase'
 
 interface AuthContextValue {
   session: Session | null
   loading: boolean
   signIn: (email: string, password: string) => Promise<void>
   signUp: (email: string, password: string) => Promise<{ needsConfirmation: boolean }>
+  signInWithGoogle: () => Promise<void>
   signOut: () => Promise<void>
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>
   updateDisplayName: (fullName: string | null) => Promise<void>
@@ -44,6 +45,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { needsConfirmation: !data.session }
   }
 
+  // Leaves the page for Google's consent screen. Supabase sends the user back to
+  // /login, where PublicOnlyRoute forwards them into the app (or the page shows the error).
+  async function signInWithGoogle() {
+    if (!(await isGoogleSignInEnabled())) {
+      throw new Error("Google sign-in isn't set up yet. Use email and password for now.")
+    }
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}/login` },
+    })
+    if (error) throw error
+  }
+
   async function signOut() {
     const { error } = await supabase.auth.signOut()
     if (error) throw error
@@ -71,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ session, loading, signIn, signUp, signOut, changePassword, updateDisplayName }}>
+    <AuthContext.Provider value={{ session, loading, signIn, signUp, signInWithGoogle, signOut, changePassword, updateDisplayName }}>
       {children}
     </AuthContext.Provider>
   )

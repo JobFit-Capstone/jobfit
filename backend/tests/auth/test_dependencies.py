@@ -12,6 +12,7 @@ from jwt.exceptions import PyJWKClientConnectionError
 
 from auth import dependencies
 from auth.dependencies import get_current_profile_id
+from config.settings import settings
 
 JWKS_URL = "https://example.supabase.co/auth/v1/.well-known/jwks.json"
 
@@ -30,6 +31,7 @@ def make_token(private_key: ec.EllipticCurvePrivateKey, kid: str | None, **claim
         "sub": str(uuid4()),
         "aud": "authenticated",
         "exp": int(time.time()) + 3600,
+        "iss": f"{settings.supabase_url.rstrip('/')}/auth/v1",
         **claims,
     }
     payload = {name: value for name, value in payload.items() if value is not None}
@@ -126,7 +128,11 @@ def test_expired_token_rejected(jwks_client, signing_key):
     assert assert_rejected(token) == "Token has expired"
 
 
-@pytest.mark.parametrize("claims", [{"aud": "anon"}, {"aud": None}, {"exp": None}])
+@pytest.mark.parametrize("claims", [
+    {"aud": "anon"}, {"aud": None}, {"exp": None},
+    {"iss": None}, {"iss": "https://another-project.supabase.co/auth/v1"},
+    {"iss": "https://example.supabase.co"},
+])
 def test_wrong_or_missing_claims_rejected(jwks_client, signing_key, claims):
     token = make_token(signing_key[0], "key-1", **claims)
     assert assert_rejected(token) == "Invalid token"

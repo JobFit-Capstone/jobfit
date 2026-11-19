@@ -1,4 +1,4 @@
-# Resume matching and JSONL export
+# Resume matching
 
 ## Data flow
 
@@ -7,18 +7,17 @@
    sections, and skills. The response is ordinary JSON for the UI.
 3. When Voyage is configured, the backend embeds resume content as a query and
    saves its vector. Job ingestion embeds job content as documents with the same
-   model and dimension. The original PDF is not saved in S3 or a database.
-4. Recommendation/match requests use those stored vectors with pgvector cosine
-   distance. They do not call Voyage or reparse the PDF.
-5. A user may download one JSONL record via the authenticated export endpoint.
-   The backend constructs this text in memory from stored parsed data; the browser
-   downloads the returned bytes. It does not independently parse or serialize the
-   resume. JSONL contains one JSON object per line, with embedded newlines escaped.
+   model and dimension. The backend does not store PDF bytes in PostgreSQL;
+   the browser persists the PDF separately in private Supabase Storage.
+4. Recommendations and indexed-job matches reuse stored vectors with pgvector
+   cosine distance. Pasted-description analyses call Voyage once for a compatible
+   job document vector and compare it with the stored resume vector. Neither path
+   reparses the PDF or calls Claude for a score.
+5. After parsing succeeds, the browser saves the original PDF to private Supabase
+   Storage for preview and download in Documents.
 
 PDF request handling uses FastAPI's `UploadFile`; its multipart implementation may
-spool uploads to temporary disk. There is no application-managed permanent PDF
-storage. The JSONL export is created in memory and includes the user's resume
-text, so treat the downloaded file as personal data. It excludes embedding vectors.
+spool uploads to temporary disk.
 
 ## Endpoints
 
@@ -27,13 +26,13 @@ ownership. Other users' resume IDs return 404.
 
 | Method | Path | Behavior |
 | --- | --- | --- |
-| GET | `/api/resumes/{resume_id}/jsonl` | Downloads parsed data as a `.jsonl` attachment; no database changes |
 | GET | `/api/resumes/{resume_id}/recommendations?limit=20` | Computes recommendations without writing history |
 | POST | `/api/resumes/{resume_id}/recommendations?limit=20` | Computes recommendations and saves returned results to `match_results` |
 | POST | `/api/resumes/{resume_id}/matches/{job_id}` | Scores a clicked shared job and saves the result |
+| POST | `/api/resumes/{resume_id}/analyses` | Embeds a pasted title/description, uses the shared scorer, and saves a private job and analysis; returns the analysis UUID |
 
-POST requests append history records; they are not deduplicated. Each saved result
-returns its `match_id`. The existing `match_results` table stores keyword/semantic
+POST requests append history records; they are not deduplicated. Match responses
+return `match_id`; pasted analyses return the saved UUID directly. The existing `match_results` table stores keyword/semantic
 scores and matched/missing skills; its JSONB `recommendations` column stores the
 TF-IDF score, raw cosine similarity, embedding model, and scoring version. No new
 migration is required. The backend role needs write access to this table.
@@ -52,23 +51,56 @@ company, title, model, and scoring version. These are similarity measures, not
 hiring probabilities. Keyword detection uses a small starter vocabulary and does
 not distinguish required versus preferred skills.
 
-Missing, stale, or invalid resume vectors return 409 rather than a misleading
-zero score. Recommendation lists skip stale/invalid job candidates and report
+Indexed matches and pasted comparisons with comparable vectors use this formula.
+Pasted analysis lives in `services/manual_analysis_service.py`. It sends only the
+pasted job document to Voyage, then computes cosine against the stored resume vector.
+The resume vector must have the configured model and a current content hash.
+
+For pasted descriptions, a missing, stale, incompatible, invalid, or zero resume
+vector; an unset Voyage key; a Voyage failure; or an invalid/zero posting vector
+uses the existing 60% keyword / 40% TF-IDF scorer with `semantic_score=null`.
+The analysis is still saved as an owned private job and history row. Metadata
+records null cosine/model, `keyword60-tfidf40-v1`, and `semantic_fallback_reason`.
+Comparable vectors record the shared `keyword40-tfidf30-semantic30-v1` version.
+A valid cosine of zero is a semantic score of zero, not a fallback.
+
+Ownership errors remain 404 and invalid/empty scoreable input remains 422.
+The endpoint continues to return a UUID with HTTP 201; the frontend already hides
+null semantic meters. Indexed recommendations and selected-job matching retain
+their existing stricter missing/stale-vector errors.
+Private pasted postings are excluded from shared search and recommendations.
+
+When semantic scoring is available the formulas match, but indexed postings may include company, location, and other
+metadata absent from pasted text; those embedding inputs can differ. Earlier
+keyword-only pasted analyses remain unchanged in history and may have null semantic
+scores. Analysis feedback and requirement evidence are rule-based, not Claude output.
+
+Analysis details check Ruby and Go as additional evidence terms without changing
+the saved scoring vocabulary. Go is recognized only in programming-language
+contexts, not ordinary phrases such as “go the extra mile.” The score breakdown
+shows the named/recognized count from the original analysis and its stored
+scoring-version weights. Outcome suggestions prefer resume bullets with greater
+wording overlap with the posting; this is a local relevance heuristic, not an LLM judgment.
+
+Match labels and colors share frontend score bands: below 50 weak, 50 to below
+75 moderate, and 75 or above strong. These are display bands for text similarity.
+
+For indexed-job matching and recommendations, missing, stale, or invalid resume
+vectors return 409 rather than a misleading zero score. Recommendation lists skip stale/invalid job candidates and report
 `skipped_candidates`. A selected job with no compatible/current vector returns
 409. Inactive, expired, private, and nonexistent selected jobs return 404.
 Generate/backfill job vectors with `python -m scripts.embed_jobs --limit 1000`
 from `backend/`, or refresh them during ingestion. Re-upload a resume that was
 created without an embedding. Ensure Voyage is configured first.
 
-The frontend upload page offers the JSONL download. Each job search result has
-a Compare my resume button that uses the selected resume (or the latest saved
-resume) and calls the real match endpoint. The recommendation feed is available
-through the API but is not yet shown as a separate frontend page. Existing job
-search remains query-based and does not automatically become personalized.
+The **For You** section on the Jobs page shows recommendations based on the latest
+resume. **Compare my resume** opens the analysis form with the posting and resume
+preselected. Submitting the form calls the match endpoint and opens the saved
+result. Job search uses the entered query.
 
 ## Verification
 
 Run `python -m pytest -q` from `backend/`. The unit suite covers ownership,
-missing/stale vectors, score calculation, ranking, response authentication, JSONL,
+missing/stale vectors, score calculation, ranking, response authentication,
 and provider-free matching. With a dedicated migrated `TEST_DATABASE_URL`, the
 integration suite also tests the actual pgvector operator and persisted results.

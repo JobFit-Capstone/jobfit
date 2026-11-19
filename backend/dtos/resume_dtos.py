@@ -3,6 +3,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from dtos.feedback_dtos import ResumeFeedback
+
 class ProjectEntry(BaseModel):
     title: str
     stack_raw: str = ""
@@ -25,6 +27,7 @@ class ResumeUploadResponse(BaseModel):
     page_count: int
     word_count: int
     parsed_resume: ParsedResume
+    feedback: ResumeFeedback = Field(default_factory=ResumeFeedback)
 
 
 class ResumeListItem(BaseModel):

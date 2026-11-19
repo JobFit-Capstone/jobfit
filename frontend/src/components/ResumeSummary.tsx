@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { ResumeUploadResponse } from '../types/api'
+import ResumeFeedbackPanel from './ResumeFeedbackPanel'
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -17,6 +18,7 @@ export default function ResumeSummary({ resume }: { resume: ResumeUploadResponse
 
   return (
     <div className="space-y-5">
+      <ResumeFeedbackPanel feedback={resume.feedback} editorUrl={`/documents/${resume.resume_id}/edit`} />
       <Card title="Parsing summary">
         <p className="text-sm text-gray-600">
           {resume.page_count} {resume.page_count === 1 ? 'page' : 'pages'} · {resume.word_count} words detected

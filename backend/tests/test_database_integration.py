@@ -210,10 +210,9 @@ def test_recommendations_and_clicked_match_use_database_vectors(
     # A caller cannot access another user's resume even with a known UUID.
     main.app.dependency_overrides[get_current_profile_id] = uuid4
     assert http.get(f"{base}/recommendations").status_code == 404
-    assert http.get(f"{base}/jsonl").status_code == 404
 
 
-def test_saved_jobs_and_manual_analysis_are_account_scoped(client, database):
+def test_saved_jobs_and_manual_analysis_are_account_scoped(client, database, resume_pdf, monkeypatch):
     http, user_id = client
     job_id, resume_id = uuid4(), uuid4()
     with database.begin() as connection:
@@ -221,10 +220,17 @@ def test_saved_jobs_and_manual_analysis_are_account_scoped(client, database):
             INSERT INTO jobs (id, title, description)
             VALUES (:id, 'Integration posting', 'A shared posting')
         """), {"id": job_id})
-        connection.execute(text("""
-            INSERT INTO resumes (id, user_id, file_name, raw_text)
-            VALUES (:id, :user_id, 'resume.pdf', 'Built Python services with FastAPI and PostgreSQL.')
-        """), {"id": resume_id, "user_id": user_id})
+
+    monkeypatch.setattr(voyage_client, "embed_job", lambda value, *, model=None: [0.1] * 1024)
+    uploaded = http.post("/api/resumes/upload", files={"file": ("resume.pdf", resume_pdf, "application/pdf")})
+    assert uploaded.status_code == 200, uploaded.text
+    resume_id = uploaded.json()["resume_id"]
+    with database.connect() as connection:
+        assert connection.scalar(text("""
+            SELECT count(*) FROM embeddings
+            WHERE resume_id = :resume_id AND model = :model
+              AND content_hash IS NOT NULL
+        """), {"resume_id": resume_id, "model": settings.voyage_model}) == 1
 
     try:
         saved_url = f"/api/jobs/saved/{job_id}"
@@ -245,7 +251,15 @@ def test_saved_jobs_and_manual_analysis_are_account_scoped(client, database):
         detail = http.get(detail_url).json()
         assert detail["title"] == payload["title"]
         assert detail["filename"] == "resume.pdf"
-        assert detail["semantic_score"] is None
+        assert detail["semantic_score"] == 100
+        assert detail["overall_score"] == pytest.approx(
+            0.4 * detail["keyword_score"] + 0.3 * detail["tfidf_score"]
+            + 0.3 * detail["semantic_score"], abs=0.01
+        )
+        with database.connect() as connection:
+            saved = connection.execute(text("SELECT job_id, recommendations FROM match_results WHERE id=:id"), {"id": analysis_id}).one()
+            assert saved.recommendations["scoring_version"] == "keyword40-tfidf30-semantic30-v1"
+            assert connection.scalar(text("SELECT user_id FROM jobs WHERE id=:id"), {"id": saved.job_id}) == user_id
         assert [item["id"] for item in http.get("/api/analyses").json()] == [analysis_id]
 
         main.app.dependency_overrides[get_current_profile_id] = uuid4

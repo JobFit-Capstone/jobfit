@@ -77,6 +77,7 @@ def test_open_editor_uses_the_uploaded_pdf_layout(setup, sample_document):
     assert response.status_code == 200
     body = response.json()
     assert body["source"] == "pdf" and body["filename"] == "jane.pdf"
+    assert body["source_page_count"] == 1
     assert body["document"] == sample_document.model_dump()
     assert body["ai_enabled"] is True
 
@@ -94,6 +95,7 @@ def test_open_editor_without_a_pdf_falls_back_to_saved_text(setup):
     assert response.status_code == 200
     body = response.json()
     assert body["source"] == "text"
+    assert body["source_page_count"] is None
     assert body["document"]["blocks"][0] == {"id": "b1", "kind": "name", "text": "Jane Doe", "meta": ""}
 
 
@@ -106,6 +108,17 @@ def test_open_editor_falls_back_to_text_when_the_pdf_is_unreadable(setup):
 
 def test_open_editor_for_another_users_resume_is_404(setup):
     assert setup.client.post(url(resume_id=uuid4())).status_code == 404
+
+
+@pytest.mark.parametrize("path", ["", "/pdf", "/chat"])
+def test_other_account_cannot_open_render_or_edit_known_resume(setup, sample_document, path):
+    setup.app.dependency_overrides[get_current_profile_id] = uuid4
+    body = {"document": sample_document.model_dump(), "message": "Edit this"}
+    response = setup.client.post(url(path), json=body) if path else setup.client.post(url())
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Resume not found"
+    assert setup.agent.calls == []
+    assert setup.jobs.calls == []
 
 
 def test_requests_require_authentication(setup):
@@ -124,6 +137,36 @@ def test_render_returns_a_pdf(setup, sample_document):
 
 def test_render_rejects_an_empty_document(setup):
     assert setup.client.post(url("/pdf"), json={"document": {"blocks": []}}).status_code == 422
+
+
+def test_single_page_export_compacts_without_dropping_bullets(setup):
+    blocks = [
+        {"id": f"b{i}", "kind": "bullet",
+         "text": f"Example bullet {i}: Built and maintained reporting tools for the operations team."}
+        for i in range(55)
+    ]
+    body = {"document": {"blocks": blocks}}
+
+    default = setup.client.post(url("/pdf"), json=body)
+    with pymupdf.open(stream=default.content, filetype="pdf") as pdf:
+        assert pdf.page_count == 2
+
+    fit = setup.client.post(url("/pdf"), json={**body, "single_page": True})
+    assert fit.status_code == 200
+    with pymupdf.open(stream=fit.content, filetype="pdf") as pdf:
+        assert pdf.page_count == 1
+        text = pdf[0].get_text()
+        assert all(block["text"] in text for block in blocks)
+
+
+def test_single_page_export_reports_overflow(setup):
+    blocks = [
+        {"id": f"b{i}", "kind": "bullet", "text": "Built and maintained tools for the operations team."}
+        for i in range(100)
+    ]
+    response = setup.client.post(url("/pdf"), json={"document": {"blocks": blocks}, "single_page": True})
+    assert response.status_code == 422
+    assert "does not fit on one page" in response.json()["detail"]
 
 
 def chat_body(document, **extra):

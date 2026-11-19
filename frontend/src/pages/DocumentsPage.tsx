@@ -1,11 +1,11 @@
-import { Download, Eye, FileText, SquarePen, Trash2, Upload } from 'lucide-react'
+import { Eye, FileText, SquarePen, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import ResumePdfPreview from '../components/ResumePdfPreview'
 import { useAuth } from '../context/AuthContext'
 import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
 import { useApi } from '../hooks/useApi'
-import { deleteResume, downloadResumeJsonl, getResumes } from '../services/api'
+import { deleteResume, getResumes } from '../services/api'
 import { clearLastResume, loadLastResume } from '../services/lastResume'
 import { removeResumePdf } from '../services/resumeStorage'
 import { errorMessage } from '../utils/validation'
@@ -14,21 +14,8 @@ export default function DocumentsPage() {
   const { session } = useAuth()
   const [previewId, setPreviewId] = useState<string | null>(null)
   const { data, setData, error, retry, loading } = useApi(getResumes)
-  const [downloading, setDownloading] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
-
-  async function download(id: string) {
-    setDownloading(id)
-    setFailure(null)
-    try {
-      await downloadResumeJsonl(id)
-    } catch (reason) {
-      setFailure(errorMessage(reason, 'Could not download this resume.'))
-    } finally {
-      setDownloading(null)
-    }
-  }
 
   async function remove(id: string, filename: string) {
     const userId = session?.user.id
@@ -81,11 +68,7 @@ export default function DocumentsPage() {
               className="inline-flex items-center gap-2 rounded-md border border-gray-300 px-3 py-2 text-sm hover:bg-gray-100">
               <Eye size={16} aria-hidden /> {previewId === resume.resume_id ? 'Close preview' : 'Preview PDF'}
             </button>
-            <button type="button" disabled={downloading !== null || deleting === resume.resume_id} onClick={() => void download(resume.resume_id)}
-              className="inline-flex items-center gap-2 rounded-md border border-gray-300 px-3 py-2 text-sm hover:bg-gray-100 disabled:opacity-60">
-              <Download size={16} aria-hidden /> {downloading === resume.resume_id ? 'Downloading…' : 'Download JSONL'}
-            </button>
-            <button type="button" disabled={deleting !== null || downloading === resume.resume_id}
+            <button type="button" disabled={deleting !== null}
               onClick={() => void remove(resume.resume_id, resume.filename || 'this resume')}
               aria-label={`Delete ${resume.filename || 'resume'}`}
               className="inline-flex items-center gap-2 rounded-md border border-red-200 px-3 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-60">

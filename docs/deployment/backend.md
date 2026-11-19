@@ -15,16 +15,24 @@ provider, set the same values in its environment settings:
   access to shared job tables despite RLS. Keep it server-side.
 - `SUPABASE_URL`: the matching project's URL.
 - `SUPABASE_JWKS_URL`: `<project-url>/auth/v1/.well-known/jwks.json`. Authentication
-  currently expects Supabase ES256 signing keys.
+  expects Supabase ES256 signing keys, audience `authenticated`, expiration and
+  a UUID subject. Issuer must exactly match `<SUPABASE_URL>/auth/v1` (the base URL
+  may have a trailing slash). Keep the project URL and JWKS endpoint consistent.
 - `CORS_ORIGINS`: a JSON array, for example `["https://jobfit.example.com"]`.
   Use exact frontend origins with no path or trailing slash.
 - `VOYAGE_API_KEY`: required for generating vectors; uploads and ingestion skip
-  vectors when unset. The database expects 1024 dimensions.
+  vectors when unset. Pasted-description analysis falls back to 60/40 keyword/TF-IDF
+  with null semantic score when a comparable vector is unavailable. Indexed-job
+  comparisons still require current vectors. The database expects 1024 dimensions.
 - `JSEARCH_API_KEY`: required only for live provider searches; cached/local job
   search works without it.
+- `ANTHROPIC_API_KEY`: enables Claude editor chat. Analysis feedback is rule-based;
+  preview/manual editing/export/save do not require this key.
+- `RECOMMENDATION_SEARCH_MODE`: `hnsw` by default; `exact` explicitly bypasses ANN.
+  `RECOMMENDATION_HNSW_EF_SEARCH` defaults to 400. See the vector-index rollout notes.
 
-Rotate the database password previously exposed during troubleshooting in the
-Supabase dashboard. Update every service using that password and restart it.
+If the database password was shared beyond authorized recipients, replace it in
+the Supabase dashboard. Update every service using that password and restart it.
 Do not put credentials in source files, shell history, or frontend variables.
 
 The frontend separately needs `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and
@@ -63,6 +71,26 @@ required tables/columns, missing migration history, or mismatched migration
 versions. Matching version numbers do not prove that old SQL files were unchanged,
 and a schema check does not prove write permissions or end-to-end functionality.
 
+The additive `20261119000000_resume_pdf_bucket_settings.sql` migration ensures
+an existing `resume-pdfs` bucket is private and enforces a 5 MiB size limit and
+`application/pdf` MIME restriction. It repairs settings that the original
+`ON CONFLICT DO NOTHING` would preserve. It does not remove existing objects or
+replace account-scoped policies. It was applied to the configured hosted project
+on November 19 after backing up settings, policy definitions and all six existing
+PDFs. Post-migration SQL and two-account Storage HTTP checks passed; see
+[release evidence](../testing/release-2026-11-19.md).
+
+To inventory actual policy metadata without changing the database:
+
+```bash
+python -m scripts.audit_security
+```
+
+This reports RLS flags, policies, bucket settings, connection bypass status and
+security-definer function permissions. It reads no resume contents, auth tokens
+or file bytes. Metadata alone does not prove two-account Storage HTTP isolation;
+see [security review](../security-review.md) for the checks still needed.
+
 CLI reference: https://supabase.com/docs/reference/cli/supabase-db-push
 
 ## 3. Run backend tests
@@ -75,10 +103,15 @@ python -m pytest -q
 
 Unit tests use placeholder configuration and mock external providers. Database
 tests skip unless `TEST_DATABASE_URL` is set. For the full suite, set that variable
-to a **dedicated disposable Supabase test database** with all migrations applied,
+to a **disposable local Supabase database** with all migrations applied,
 then run the same command. Tests insert temporary auth users and job records;
 never use a production database. Paid provider calls are mocked even in database
 tests. Tests do not apply migrations themselves.
+The shared test configuration rejects a non-loopback `TEST_DATABASE_URL` before
+tests run; hosted targets are not permitted.
+`tests/test_storage_security.py` also checks bucket settings and account-scoped
+object metadata policies using `SET LOCAL ROLE authenticated`; it rolls back
+all fixtures and requires a test role permitted to assume that role.
 
 ## 4. Verify the deployed services
 
@@ -96,6 +129,11 @@ In the deployed frontend:
 5. In staging, test an unavailable provider/auth service and confirm the error
    notice and Retry behavior. Restore the service and confirm retry succeeds.
 6. Confirm an unapproved web origin is rejected by CORS.
+
+Before exposing the API publicly, configure request-body limits and per-account
+request/provider quotas at the hosting/API layer. The route's bounded PDF read
+happens after multipart parsing; it is not an ingress body-size limit. These
+controls and a hosted deployment are not supplied by the current repository.
 
 The local integration suite verifies persistence, vectors, upload rollback/retry,
 health, and cached search. It overrides authentication and mocks Voyage, so it

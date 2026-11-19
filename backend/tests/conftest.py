@@ -1,4 +1,16 @@
 import os
+from urllib.parse import urlparse
+
+import pytest
+
+# These tests create/delete records. Never permit an accidental hosted target.
+if target := os.environ.get("TEST_DATABASE_URL"):
+    try:
+        local = urlparse(target).hostname in {"localhost", "127.0.0.1", "::1"}
+    except ValueError:
+        local = False
+    if not local:
+        raise pytest.UsageError("TEST_DATABASE_URL must point to a disposable local database on a loopback host.")
 
 # Override local credentials before settings load. Unit tests mock services;
 # integration tests connect only through the explicit TEST_DATABASE_URL.

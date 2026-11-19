@@ -5,6 +5,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from dtos.feedback_dtos import RequirementFinding, ResumeFeedback
+from dtos.job_dtos import JobOut
+from libraries.scoring.types import SCORING_VERSION
+
 
 class JobMatch(BaseModel):
     match_id: UUID | None = None
@@ -21,7 +25,7 @@ class JobMatch(BaseModel):
     matching_skills: list[str]
     missing_skills: list[str]
     embedding_model: str
-    scoring_version: str = "keyword40-tfidf30-semantic30-v1"
+    scoring_version: str = SCORING_VERSION
 
 
 class RecommendationsResponse(BaseModel):
@@ -63,5 +67,18 @@ class KeywordEvidence(BaseModel):
     resume_excerpt: str | None
 
 
+class PostingTermEvidence(BaseModel):
+    term: str
+    posting_excerpt: str
+
+
 class AnalysisDetail(AnalysisHistoryItem):
+    resume_id: UUID
     keyword_evidence: list[KeywordEvidence]
+    resume_feedback: ResumeFeedback
+    requirements: list[RequirementFinding]
+    tfidf_score: float | None = None
+    scoring_version: str | None = None
+    semantic_fallback_reason: str | None = None
+    posting_terms: list[PostingTermEvidence] = Field(default_factory=list)
+    target_job: JobOut | None = None

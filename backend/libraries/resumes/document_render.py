@@ -33,6 +33,19 @@ table.subentry td { font-style: italic; font-size: 10pt; }
 .text { margin: 2pt 0 0 0; }
 """
 
+COMPACT_CSS = """
+body { font-size: 10pt; line-height: 1.14; }
+.name { font-size: 18pt; }
+.section { margin: 6pt 0 2pt 0; }
+table.row { margin-top: 3pt; }
+table.subentry { margin-top: 0; }
+.text { margin-top: 1pt; }
+"""
+
+
+class SinglePageOverflow(ValueError):
+    """The resume needs more than one page at the compact layout."""
+
 
 def _row(block: ResumeBlock) -> str:
     meta = f'<td class="meta">{escape(block.meta)}</td>' if block.meta else ""
@@ -67,16 +80,27 @@ def document_html(document: ResumeDocument) -> str:
     return "\n".join(block_html(block) for block in document.blocks)
 
 
-def render_pdf(document: ResumeDocument) -> bytes:
-    story = pymupdf.Story(html=document_html(document), user_css=RESUME_CSS)
+def render_pdf(document: ResumeDocument, *, single_page: bool = False) -> bytes:
+    html = document_html(document)
+    frame = PAGE + (MARGIN, MARGIN, -MARGIN, -MARGIN)
+    story = pymupdf.Story(html=html, user_css=RESUME_CSS)
+    more, _ = story.place(frame)
+    if single_page:
+        if more:
+            compact_margin = 29
+            frame = PAGE + (compact_margin, compact_margin, -compact_margin, -compact_margin)
+            story = pymupdf.Story(html=html, user_css=RESUME_CSS + COMPACT_CSS)
+            more, _ = story.place(frame)
+        if more:
+            raise SinglePageOverflow("This resume does not fit on one page. Shorten a few bullets or turn off Fit to one page.")
+
     buffer = io.BytesIO()
     writer = pymupdf.DocumentWriter(buffer)
-    frame = PAGE + (MARGIN, MARGIN, -MARGIN, -MARGIN)
-    more = True
-    while more:
-        device = writer.begin_page(PAGE)
-        more, _ = story.place(frame)
-        story.draw(device)
+    while True:
+        story.draw(writer.begin_page(PAGE))
         writer.end_page()
+        if not more:
+            break
+        more, _ = story.place(frame)
     writer.close()
     return buffer.getvalue()

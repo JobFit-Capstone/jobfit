@@ -5,6 +5,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from dtos.resume_dtos import ParsedResume, ResumeUploadResponse
 from libraries.resumes import parser
+from libraries.resumes.feedback import resume_feedback
 from libraries.resumes.sections import parse_projects, parse_skills, split_sections
 from models.resume import Resume
 from models.resume_sections import ResumeSections
@@ -102,11 +103,6 @@ class ResumeService:
         skills = await self.skill_repository.get_or_create_skills(
             [name for names in skills_by_category.values() for name in names]
         )
-        if skills is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="No skills found in the resume.",
-            )
         await self.resume_skills_repository.insert_resume_skills(
             resume.id, [skill.id for skill in skills]
         )
@@ -119,6 +115,7 @@ class ResumeService:
             filename=file_name,
             page_count=parsed.page_count,
             word_count=parsed.word_count,
+            feedback=resume_feedback(sections),
             parsed_resume=ParsedResume(
                 text=parsed.text,
                 sections=sections,

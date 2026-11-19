@@ -10,11 +10,14 @@ from dtos.match_dtos import (
     AnalysisDetail, AnalysisHistoryItem, JobMatch, KeywordEvidence,
     ManualAnalysisInput, RecommendationsResponse,
 )
-from libraries.scoring.skills import keyword_excerpt
-from models.job import Job
-from services.match_scoring_service import score_resume
+from libraries.jobs.requirements import compare_requirements
+from libraries.resumes.feedback import resume_feedback
+from libraries.resumes.sections import split_sections
+from libraries.scoring.skills import EVIDENCE_SKILLS, keyword_excerpt
+from dtos.job_dtos import JobOut
 from repositories.match_repository import MatchRepository
 from services.recommendation_service import RecommendationService
+from services.manual_analysis_service import ManualAnalysisService, manual_analysis_service
 
 router = APIRouter(prefix="/api/resumes", tags=["matches"])
 
@@ -58,20 +61,9 @@ def analyze_description(
     resume_id: UUID,
     payload: ManualAnalysisInput,
     user_id: UUID = Depends(get_current_profile_id),
-    db: Session = Depends(get_sync_db),
+    service: ManualAnalysisService = Depends(manual_analysis_service),
 ):
-    repository = MatchRepository(db)
-    resume = repository.owned_resume(resume_id, user_id)
-    if resume is None:
-        raise HTTPException(404, "Resume not found")
-    try:
-        scores = score_resume(resume.raw_text, payload.description).to_dict()
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    job = Job(user_id=user_id, source_id=1, title=payload.title, description=payload.description)
-    db.add(job)
-    db.flush()
-    return repository.save_scores(user_id, resume_id, job.id, scores, {"tfidf_score": scores["tfidf_score"]})
+    return service.analyze_description(resume_id, user_id, payload.title, payload.description)
 
 
 history_router = APIRouter(prefix="/api/analyses", tags=["matches"])
@@ -110,7 +102,11 @@ def analysis_detail(
     db: Session = Depends(get_sync_db),
 ):
     query = f"""
-        SELECT {HISTORY_FIELDS}, jobs.description AS posting_text, resumes.raw_text AS resume_text
+        SELECT {HISTORY_FIELDS}, resumes.id AS resume_id,
+               jobs.id AS job_id,
+               jobs.description AS posting_text, resumes.raw_text AS resume_text,
+               matches.recommendations AS score_details,
+               (SELECT name FROM companies WHERE id = jobs.company_id) AS company_name
         {HISTORY_FROM} AND matches.id = :analysis_id
     """
     result = db.execute(
@@ -129,4 +125,18 @@ def analysis_detail(
         )
         for keyword in dict.fromkeys(matched + missing)
     ]
-    return AnalysisDetail(**result, keyword_evidence=evidence)
+    sections = split_sections(result["resume_text"])
+    vocabulary = tuple(dict.fromkeys((*EVIDENCE_SKILLS, *matched, *missing)))
+    details = result.get("score_details")
+    details = details if isinstance(details, dict) else {}
+    return AnalysisDetail(
+        **result,
+        keyword_evidence=evidence,
+        resume_feedback=resume_feedback(sections, result["posting_text"]),
+        requirements=compare_requirements(result["posting_text"], result["resume_text"], sections, vocabulary),
+        tfidf_score=details.get("tfidf_score"),
+        scoring_version=details.get("scoring_version"),
+        semantic_fallback_reason=details.get("semantic_fallback_reason"),
+        target_job=JobOut(id=result["job_id"], title=result["title"],
+                          company_name=result.get("company_name")) if result.get("job_id") else None,
+    )

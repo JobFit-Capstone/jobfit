@@ -39,6 +39,7 @@ class EditorDocumentResponse(BaseModel):
     # "pdf" when the layout came from the original PDF, "text" when only the
     # stored text was available.
     source: Literal["pdf", "text"]
+    source_page_count: int | None = None
     document: ResumeDocument
     # False when the server has no Claude API key; the chat is then unavailable.
     ai_enabled: bool
@@ -54,6 +55,7 @@ class EditorChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     history: list[ChatTurn] = Field(default_factory=list, max_length=40)
     job_ids: list[UUID] = Field(default_factory=list, max_length=3)
+    single_page: bool = False
 
     @field_validator("message")
     @classmethod
@@ -65,6 +67,7 @@ class EditorChatRequest(BaseModel):
 
 class EditorRenderRequest(BaseModel):
     document: ResumeDocument
+    single_page: bool = False
 
 
 class TargetJob(BaseModel):

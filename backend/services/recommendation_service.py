@@ -1,4 +1,4 @@
-"""Score stored vectors without sending PDFs or making new embedding API calls."""
+"""Score indexed jobs using stored vectors without new embedding requests."""
 
 from math import isfinite
 from uuid import UUID
@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from dtos.match_dtos import JobMatch, RecommendationsResponse
 from libraries.embeddings.text_builder import content_hash, job_text, resume_text
 from libraries.jobs.compensation import display_salary
+from libraries.request_timing import timed_stage
 from models.embedding import Embedding
 from models.job import Job
 from models.resume import Resume
@@ -71,19 +72,23 @@ class RecommendationService:
     def recommend(
         self, resume_id: UUID, user_id: UUID, limit: int, *, save: bool = False
     ) -> RecommendationsResponse:
-        resume, vector = self._resume(resume_id, user_id)
-        candidates = self.repository.candidates(vector, CANDIDATE_LIMIT)
-        items = []
-        for job, job_vector, similarity in candidates:
-            result = self._score(resume, job, job_vector, similarity)
-            if result is not None:
-                items.append(result)
-        items.sort(key=lambda item: (-item.overall_score, str(item.job_id)))
-        skipped = len(candidates) - len(items)
-        items = items[:limit]
+        with timed_stage("resume_validation"):
+            resume, vector = self._resume(resume_id, user_id)
+        with timed_stage("candidate_retrieval"):
+            candidates = self.repository.candidates(vector, CANDIDATE_LIMIT)
+        with timed_stage("scoring_and_sorting"):
+            items = []
+            for job, job_vector, similarity in candidates:
+                result = self._score(resume, job, job_vector, similarity)
+                if result is not None:
+                    items.append(result)
+            items.sort(key=lambda item: (-item.overall_score, str(item.job_id)))
+            skipped = len(candidates) - len(items)
+            items = items[:limit]
         if save:
-            for result in items:
-                result.match_id = self.repository.save(user_id, result)
+            with timed_stage("save_results"):
+                for result in items:
+                    result.match_id = self.repository.save(user_id, result)
         return RecommendationsResponse(
             resume_id=resume_id, items=items,
             candidate_limit=CANDIDATE_LIMIT, skipped_candidates=skipped,

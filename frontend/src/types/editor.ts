@@ -18,6 +18,7 @@ export interface EditorDocumentResponse {
   resume_id: string
   filename: string | null
   source: 'pdf' | 'text'
+  source_page_count: number | null
   document: ResumeDocument
   ai_enabled: boolean
 }
@@ -52,4 +53,5 @@ export interface EditorChatRequest {
   message: string
   history: ChatTurn[]
   job_ids: string[]
+  single_page: boolean
 }

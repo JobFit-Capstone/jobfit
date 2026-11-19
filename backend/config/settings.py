@@ -1,4 +1,6 @@
-from pydantic import SecretStr, field_validator
+from typing import Literal
+
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,6 +16,8 @@ class Settings(BaseSettings):
     voyage_api_key: SecretStr | None = None
     voyage_model: str = "voyage-4-lite"
     embedding_dim: int = 1024
+    recommendation_search_mode: Literal["exact", "hnsw"] = "hnsw"
+    recommendation_hnsw_ef_search: int = Field(default=400, ge=100, le=1000)
     jsearch_api_key: SecretStr | None = None
 
     # The AI resume editor is disabled when no key is set.

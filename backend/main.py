@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from config.settings import settings
 from database.session import sync_engine
+from libraries.request_timing import RecommendationTimingMiddleware
 from routers.resume_router import router as resumes_router
 from routers.resume_editor_router import router as resume_editor_router
 from routers.job_router import router as jobs_router
@@ -25,6 +26,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(RecommendationTimingMiddleware)
 
 app.include_router(resumes_router)
 app.include_router(resume_editor_router)

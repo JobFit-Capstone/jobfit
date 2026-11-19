@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { isGoogleSignInEnabled, supabase } from '../services/supabase'
+import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
 
 interface AuthContextValue {
   session: Session | null
@@ -18,20 +19,46 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
+  const [sessionError, setSessionError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
+    let active = true
+    let authChanged = false
+    supabase.auth.getSession().then(
+      ({ data, error }) => {
+        if (!active || authChanged) return
+        if (error) throw error
+        setSession(data.session)
+        setSessionError(null)
+        setLoading(false)
+      },
+    ).catch(() => {
+      if (!active || authChanged) return
+      setSessionError("Couldn't check your sign-in session. Check your connection and try again.")
       setLoading(false)
     })
 
-    const { data } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    const { data } = supabase.auth.onAuthStateChange((event, newSession) => {
+      if (!active) return
+      // A sign-in/sign-out/refresh event supersedes an older bootstrap request.
+      if (event !== 'INITIAL_SESSION') authChanged = true
       setSession(newSession)
+      setSessionError(null)
       setLoading(false)
     })
 
-    return () => data.subscription.unsubscribe()
-  }, [])
+    return () => {
+      active = false
+      data.subscription.unsubscribe()
+    }
+  }, [attempt])
+
+  function retrySession() {
+    setSessionError(null)
+    setLoading(true)
+    setAttempt((value) => value + 1)
+  }
 
   async function signIn(email: string, password: string) {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
@@ -86,7 +113,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={{ session, loading, signIn, signUp, signInWithGoogle, signOut, changePassword, updateDisplayName }}>
-      {children}
+      {loading ? (
+        <LoadingMessage label="Checking your sign-in session…" />
+      ) : sessionError && !session ? (
+        <div className="mx-auto max-w-lg p-6">
+          <ErrorMessage message={sessionError} onRetry={retrySession} />
+        </div>
+      ) : children}
     </AuthContext.Provider>
   )
 }

@@ -46,11 +46,12 @@ const MENTION = /(^|\s)@([^\s@]*)$/;
 const MAX_MENTION_OPTIONS = 6;
 const TAILOR_TO_TARGET = {
   label: "Tailor to this job",
-  text: "Tailor my resume for the selected job. Emphasize my relevant experience and skills using the facts already in my resume.",
+  text: "Tailor my resume to the selected job posting(s). Prioritize and clarify existing experience that supports the responsibilities and qualifications, using the posting's terminology where accurate. Preserve relevant technical details, accomplishments, and evidence of ownership when tightening bullets. Fix grammar and formatting. Keep every fact true; don't invent skills, experience, or metrics. Identify gaps that need my input.",
 };
 const TAILOR_TO_SAVED = { label: "Tailor to a saved job", text: "Tailor my resume for @" };
 
 interface Props {
+  initialPrompt?: string;
   messages: ChatMessage[];
   aiEnabled: boolean;
   streaming: boolean;
@@ -246,7 +247,13 @@ export default function EditorChat(props: Props) {
     targetJobs,
     maxTargetJobs,
   } = props;
-  const [text, setText] = useState(aiEnabled ? CLEANUP_PROMPT : "");
+  const [text, setText] = useState(
+    aiEnabled
+      ? props.initialPrompt || (targetJobs.length > 0
+        ? TAILOR_TO_TARGET.text
+        : CLEANUP_PROMPT)
+      : "",
+  );
   const [mention, setMention] = useState<{
     query: string;
     start: number;

@@ -11,8 +11,20 @@ DEFAULT_SKILLS = (
     "scikit-learn", "machine learning", "nlp", "rest api", "ci/cd",
 )
 
+# Extra evidence checks do not change saved keyword scores or their vocabulary.
+EVIDENCE_SKILLS = (*DEFAULT_SKILLS, "ruby", "go")
+_GO_LANGUAGE = re.compile(
+    r"\bgolang\b|\bgo(?=\s+(?:programming|language|services?|backend)\b)|"
+    r"\b(?:python|ruby|rust|java|typescript|languages?)\s*[,/:&]\s*go\b|"
+    r"\bgo(?=\s*[,/&]\s*(?:python|ruby|rust|java|typescript|c\+\+))|"
+    r"\b(?:written|built|developed|implemented|programmed)\b[^.\n]{0,60}\b(?:in|using|with)\s+go\b",
+    re.I,
+)
+
 
 def _skill_match(text: str, skill: str) -> re.Match[str] | None:
+    if skill.lower() == "go":
+        return _GO_LANGUAGE.search(text)
     return re.search(r"(?<!\w)" + re.escape(skill) + r"(?!\w)", text, re.IGNORECASE)
 
 

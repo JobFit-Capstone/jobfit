@@ -1,10 +1,12 @@
 import { useCallback } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import ScoreMeter from '../components/ScoreMeter'
+import JobRequirements from '../components/JobRequirements'
+import ResumeFeedbackPanel from '../components/ResumeFeedbackPanel'
 import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
 import { useApi } from '../hooks/useApi'
 import { getAnalysisDetail } from '../services/api'
-import type { KeywordEvidence } from '../types/api'
+import { analysisActions, analysisEvidence, editorActionUrl, textMatchLabel } from '../utils/analysisPresentation'
+import { SCORE_BAND_EXPLANATION } from '../utils/scoreBands'
 
 export default function AnalysisDetailPage() {
   const { id } = useParams()
@@ -14,14 +16,13 @@ export default function AnalysisDetailPage() {
 function AnalysisDetail({ id }: { id: string }) {
   const load = useCallback(() => getAnalysisDetail(id), [id])
   const { data, error, retry } = useApi(load)
-
   if (error) return <ErrorMessage message={error} onRetry={retry} />
   if (!data) return <LoadingMessage label="Loading analysis…" />
-
-  const matched = new Set(data.matched_keywords ?? [])
-  const evidence = data.keyword_evidence
-  const total = evidence.length
-
+  const rows = analysisEvidence(data)
+  const actions = analysisActions(data, rows)
+  const matched = new Set((data.matched_keywords ?? []).map((word) => word.toLowerCase()))
+  const named = data.keyword_evidence.filter((item) => matched.has(item.keyword.toLowerCase())).length
+  const recognized = data.keyword_evidence.length
   return (
     <div className="space-y-5">
       <header className="space-y-2">
@@ -29,74 +30,40 @@ function AnalysisDetail({ id }: { id: string }) {
         <h1 className="text-2xl font-semibold">{data.title}</h1>
         <p className="text-gray-600">{data.filename || 'Resume'} · {new Date(data.created_at).toLocaleDateString()}</p>
       </header>
-
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <section aria-labelledby="coverage-heading" className="space-y-5 rounded-xl border border-gray-200 bg-white p-5">
-          <div className="space-y-1">
-            <h2 id="coverage-heading" className="text-lg font-semibold">
-              {total ? `${matched.size} of ${total} tracked keywords found` : 'Keyword coverage'}
-            </h2>
-            <p className="text-sm text-gray-600">
-              {total
-                ? 'Coverage measures terms from the posting that appear in your resume. Check the full posting for required and preferred qualifications.'
-                : 'JobFit found no tracked keywords to compare for this posting.'}
-            </p>
-          </div>
-          {total > 0 && (
-            <>
-              <KeywordGroup title="Found in your resume" items={evidence.filter((item) => matched.has(item.keyword))}
-                matched empty="No tracked keywords appeared in your resume." />
-              <KeywordGroup title="Not detected in your resume" items={evidence.filter((item) => !matched.has(item.keyword))}
-                empty="All tracked keywords appeared in your resume." />
-            </>
-          )}
-        </section>
-
-        <section aria-labelledby="scores-heading" className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
-          <h2 id="scores-heading" className="text-lg font-semibold">Match scores</h2>
-          <ScoreMeter label="Overall match" score={data.overall_score} />
-          {total > 0 && data.keyword_score !== null && <ScoreMeter label="Tracked keyword coverage" score={data.keyword_score} />}
-          {data.semantic_score !== null && <ScoreMeter label="Semantic match" score={data.semantic_score} />}
-        </section>
-      </div>
+      <section aria-labelledby="summary-heading" className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/50 p-5">
+        <div className="flex flex-wrap items-baseline gap-x-5 gap-y-2">
+          <h2 id="summary-heading" className="text-xl font-semibold text-slate-950">{textMatchLabel(data.overall_score)}</h2>
+          <p className="text-2xl font-semibold tabular-nums text-indigo-800">{data.overall_score.toLocaleString(undefined, { maximumFractionDigits: 2 })} / 100</p>
+        </div>
+        <p className="text-sm text-slate-600">Based on text similarity, not a prediction of hiring outcome.</p>
+      </section>
+      <section aria-labelledby="next-steps-heading" className="space-y-3 rounded-xl border border-gray-200 bg-white p-5">
+        <h2 id="next-steps-heading" className="text-lg font-semibold">What to do next</h2>
+        {actions.length ? <ol className="list-decimal space-y-3 pl-5 text-sm text-slate-800">{actions.map((action) => (
+          <li key={action.id} className="pl-1"><div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="min-w-0 flex-1 basis-64">{action.text}</p>
+            <Link to={editorActionUrl(data, action)} aria-label={`Fix in editor: ${action.text}`} className="rounded-md border border-indigo-200 px-3 py-1.5 font-medium text-indigo-700 hover:bg-indigo-50">Fix in editor</Link>
+          </div></li>
+        ))}</ol> : <p className="text-sm text-slate-600">Review the full posting and keep your strongest examples easy to find.</p>}
+      </section>
+      <JobRequirements items={rows} />
+      <details className="rounded-xl border border-gray-200 bg-white p-5">
+        <summary className="cursor-pointer font-semibold text-slate-900">How this score is calculated</summary>
+        <div className="mt-4 space-y-3 text-sm text-slate-700">
+          <p>The overall score combines named skill coverage, word/phrase overlap, and semantic similarity when available. Skill coverage checks a limited vocabulary.</p>
+          <p>{SCORE_BAND_EXPLANATION}</p>
+          {data.scoring_version === 'keyword40-tfidf30-semantic30-v1' && <p>Weights: 40% named skill coverage / 30% word and phrase overlap / 30% semantic similarity.</p>}
+          {data.scoring_version === 'keyword60-tfidf40-v1' && <p>Weights: 60% named skill coverage / 40% word and phrase overlap. Semantic similarity was unavailable.</p>}
+          {!data.scoring_version && <p>The scoring version was not recorded for this older analysis.</p>}
+          <dl className="space-y-3">
+            {!!recognized && <div><dt className="font-medium">{named} of {recognized} recognized skills named</dt><dd>This is the vocabulary used for the saved score. Additional skills checked in the evidence below do not change that score.</dd></div>}
+            {data.tfidf_score != null && <div><dt className="font-medium">Word and phrase overlap: {data.tfidf_score.toFixed(0)} / 100</dt><dd>Overlap in wording, weighted with TF-IDF.</dd></div>}
+            {data.semantic_score !== null ? <div><dt className="font-medium">Semantic similarity: {data.semantic_score.toFixed(0)} / 100</dt><dd>How closely the overall meanings align.</dd></div>
+              : <div><dt className="font-medium">Semantic similarity unavailable</dt><dd>This saved score uses keyword coverage and word/phrase overlap.</dd></div>}
+          </dl>
+        </div>
+      </details>
+      <ResumeFeedbackPanel feedback={data.resume_feedback} editorUrl={`/documents/${data.resume_id}/edit`} collapsed />
     </div>
-  )
-}
-
-function KeywordGroup({ title, items, matched = false, empty }: {
-  title: string
-  items: KeywordEvidence[]
-  matched?: boolean
-  empty: string
-}) {
-  return (
-    <section className="space-y-2">
-      <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
-      {items.length ? (
-        <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
-          {items.map((item) => (
-            <li key={item.keyword} className="px-3 py-2">
-              <details>
-                <summary className="cursor-pointer rounded text-sm font-medium focus-visible:outline-2 focus-visible:outline-indigo-600">
-                  <span className={matched ? 'text-emerald-800' : 'text-slate-800'}>{item.keyword}</span>
-                </summary>
-                <dl className="mt-2 space-y-2 break-words text-sm text-slate-700">
-                  <div>
-                    <dt className="font-medium">Job posting</dt>
-                    <dd>{item.posting_excerpt ?? 'Excerpt unavailable.'}</dd>
-                  </div>
-                  {matched && (
-                    <div>
-                      <dt className="font-medium">Your resume</dt>
-                      <dd>{item.resume_excerpt ?? 'Excerpt unavailable.'}</dd>
-                    </div>
-                  )}
-                </dl>
-              </details>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="text-sm text-slate-600">{empty}</p>}
-    </section>
   )
 }

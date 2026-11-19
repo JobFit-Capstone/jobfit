@@ -13,10 +13,10 @@ from dtos.resume_editor_dtos import (
 )
 from libraries.resumes.document_import import (
     DocumentTooLargeError,
-    document_from_pdf,
     document_from_text,
+    document_with_page_count_from_pdf,
 )
-from libraries.resumes.document_render import render_pdf
+from libraries.resumes.document_render import SinglePageOverflow, render_pdf
 from libraries.resumes.parser import PDFParseError
 from models.resume import Resume
 from repositories.resume_repository import ResumeRepository, function_scoped_resume_repository
@@ -53,12 +53,13 @@ class ResumeEditorService:
             )
 
         document: ResumeDocument | None = None
+        source_page_count = None
         source = "text"
         try:
             if pdf and pdf.startswith(b"%PDF-"):
                 try:
                     # PyMuPDF is synchronous and CPU-bound, so keep it off the event loop.
-                    document = await run_in_threadpool(document_from_pdf, pdf)
+                    document, source_page_count = await run_in_threadpool(document_with_page_count_from_pdf, pdf)
                     source = "pdf"
                 except PDFParseError:
                     document = None  # Fall back to the text saved at upload.
@@ -76,11 +77,11 @@ class ResumeEditorService:
             )
         return EditorDocumentResponse(
             resume_id=resume.id, filename=resume.file_name, source=source, document=document,
-            ai_enabled=self.agent.configured,
+            ai_enabled=self.agent.configured, source_page_count=source_page_count,
         )
 
     async def render_pdf(
-        self, profile_id: UUID, resume_id: UUID, document: ResumeDocument
+        self, profile_id: UUID, resume_id: UUID, document: ResumeDocument, *, single_page: bool = False
     ) -> bytes:
         await self._owned_resume(profile_id, resume_id)
         if not document.blocks:
@@ -88,7 +89,10 @@ class ResumeEditorService:
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="The resume is empty.",
             )
-        return await run_in_threadpool(render_pdf, document)
+        try:
+            return await run_in_threadpool(render_pdf, document, single_page=single_page)
+        except SinglePageOverflow as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
     async def chat(
         self, profile_id: UUID, resume_id: UUID, request: EditorChatRequest
@@ -119,7 +123,13 @@ class ResumeEditorService:
             )
             for job in sorted(jobs, key=lambda job: job_ids.index(job.id))
         ]
-        events = self.agent.run(request.document, request.message, request.history, targets)
+        message = request.message
+        if request.single_page:
+            message += (
+                "\n\nLayout constraint: keep this resume to one page. Prefer concise rewrites of "
+                "existing bullets. Keep facts intact and avoid adding sections unless they are essential."
+            )
+        events = self.agent.run(request.document, message, request.history, targets)
         return _server_sent_events(events)
 
 

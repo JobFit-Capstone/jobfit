@@ -7,7 +7,6 @@ from models.resume import Resume
 from fastapi import Depends
 
 from sqlalchemy import select, insert, update, delete
-from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 class ResumeRepository:
@@ -29,16 +28,6 @@ class ResumeRepository:
   async def get_resume(self, resume_id: UUID, user_id: UUID) -> Resume | None:
     result = await self.db.execute(
       select(Resume)
-      .where(Resume.id == resume_id)
-      .where(Resume.user_id == user_id)
-    )
-    return result.scalar_one_or_none()
-
-  async def get_resume_with_sections(self, resume_id: UUID, user_id: UUID) -> Resume | None:
-    # Sections are eager loaded: lazy loading on an AsyncSession raises MissingGreenlet
-    result = await self.db.execute(
-      select(Resume)
-      .options(selectinload(Resume.resume_sections))
       .where(Resume.id == resume_id)
       .where(Resume.user_id == user_id)
     )

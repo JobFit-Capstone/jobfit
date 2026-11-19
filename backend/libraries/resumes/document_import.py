@@ -104,7 +104,7 @@ def _rows(pieces: list[_Piece]) -> list[list[_Piece]]:
     return [sorted(row, key=lambda p: p.x0) for row in rows]
 
 
-def lines_from_pdf(pdf_bytes: bytes) -> list[Line]:
+def _read_pdf(pdf_bytes: bytes) -> tuple[list[Line], int]:
     try:
         doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     except Exception as exc:
@@ -114,7 +114,8 @@ def lines_from_pdf(pdf_bytes: bytes) -> list[Line]:
     with doc:
         if doc.needs_pass:
             raise EncryptedPDFError("PDF is protected.")
-        if doc.page_count > MAX_PAGES:
+        page_count = doc.page_count
+        if page_count > MAX_PAGES:
             raise PDFParseError(f"PDF has more than {MAX_PAGES} pages.")
         for page_number, page in enumerate(doc):
             width = page.rect.width
@@ -139,7 +140,7 @@ def lines_from_pdf(pdf_bytes: bytes) -> list[Line]:
                 ))
     if not any(line.text.strip() for line in lines):
         raise NoTextFoundError("No extractable text found (scanned PDF?).")
-    return lines
+    return lines, page_count
 
 
 def lines_from_text(text: str) -> list[Line]:
@@ -304,7 +305,13 @@ def build_document(lines: list[Line], *, has_fonts: bool) -> ResumeDocument:
 
 
 def document_from_pdf(pdf_bytes: bytes) -> ResumeDocument:
-    return build_document(lines_from_pdf(pdf_bytes), has_fonts=True)
+    document, _ = document_with_page_count_from_pdf(pdf_bytes)
+    return document
+
+
+def document_with_page_count_from_pdf(pdf_bytes: bytes) -> tuple[ResumeDocument, int]:
+    lines, page_count = _read_pdf(pdf_bytes)
+    return build_document(lines, has_fonts=True), page_count
 
 
 def document_from_text(text: str) -> ResumeDocument:

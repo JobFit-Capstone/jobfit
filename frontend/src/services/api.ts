@@ -17,6 +17,7 @@ import type {
 } from '../types/api'
 import type { EditorChatRequest, EditorDocumentResponse, EditorEvent, ResumeDocument } from '../types/editor'
 import { supabase } from './supabase'
+import { createSingleFlight } from './inFlight'
 
 // Keep fixtures for API areas that do not have backend routes yet.
 export const USE_MOCKS = true
@@ -62,6 +63,8 @@ function toApiError(status: number, statusText: string, body: unknown): ApiError
   return new ApiError(status, detail || `Request failed with status ${status}`, body)
 }
 
+const singleFlightRead = createSingleFlight()
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
 
@@ -73,11 +76,21 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set('Content-Type', 'application/json')
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers })
-  const body = parseBody(await response.text())
+  const perform = async (): Promise<T> => {
+    const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers })
+    const body = parseBody(await response.text())
 
-  if (!response.ok) throw toApiError(response.status, response.statusText, body)
-  return body as T
+    if (!response.ok) throw toApiError(response.status, response.statusText, body)
+    return body as T
+  }
+
+  // Strict Mode re-runs loading effects in development. Coalesce identical
+  // default GETs by authentication token + URL, without sharing across users.
+  // Explicit options (including abort signals) and writes keep their semantics.
+  if (Object.keys(init).length === 0) {
+    return singleFlightRead(JSON.stringify([API_BASE_URL, path, token]), perform)
+  }
+  return perform()
 }
 
 function mock<T>(data: T, delayMs = MOCK_DELAY_MS): Promise<T> {
@@ -164,25 +177,6 @@ export function updateProfile(changes: ProfileUpdate) {
 }
 
 
-export async function downloadResumeJsonl(resumeId: string): Promise<void> {
-  const token = await getAccessToken()
-  const headers = new Headers()
-  if (token) headers.set('Authorization', `Bearer ${token}`)
-  const response = await fetch(`${API_BASE_URL}/api/resumes/${resumeId}/jsonl`, { headers })
-  if (!response.ok) {
-    throw toApiError(response.status, response.statusText, parseBody(await response.text()))
-  }
-  const url = URL.createObjectURL(await response.blob())
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `resume-${resumeId}.jsonl`
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
-
 export function matchJob(resumeId: string, jobId: string): Promise<JobMatch> {
   return request<JobMatch>(`/api/resumes/${resumeId}/matches/${jobId}`, { method: 'POST' })
 }
@@ -220,14 +214,14 @@ export function openResumeEditor(resumeId: string, pdf: Blob | null): Promise<Ed
   })
 }
 
-export async function renderResumePdf(resumeId: string, document: ResumeDocument): Promise<Blob> {
+export async function renderResumePdf(resumeId: string, document: ResumeDocument, singlePage: boolean): Promise<Blob> {
   const token = await getAccessToken()
   const headers = new Headers({ 'Content-Type': 'application/json' })
   if (token) headers.set('Authorization', `Bearer ${token}`)
   const response = await fetch(`${API_BASE_URL}/api/resumes/${encodeURIComponent(resumeId)}/editor/pdf`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ document }),
+    body: JSON.stringify({ document, single_page: singlePage }),
   })
   if (!response.ok) throw toApiError(response.status, response.statusText, parseBody(await response.text()))
   return response.blob()

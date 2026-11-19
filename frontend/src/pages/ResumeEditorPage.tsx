@@ -11,7 +11,8 @@ import { useSavedJobs } from '../context/useSavedJobs'
 import { useApi } from '../hooks/useApi'
 import { MAX_FILENAME_LENGTH, useResumeEditor } from '../hooks/useResumeEditor'
 import { useSlowRequest } from '../hooks/useSlowRequest'
-import { getJob, openResumeEditor, renderResumePdf } from '../services/api'
+import { getAnalysisDetail, getJob, openResumeEditor, renderResumePdf } from '../services/api'
+import { editorHandoff } from '../utils/analysisPresentation'
 import { loadResumePdf } from '../services/resumeStorage'
 import type { JobOut } from '../types/api'
 import type { EditorDocumentResponse, ResumeBlock } from '../types/editor'
@@ -22,20 +23,26 @@ export default function ResumeEditorPage() {
   const { id } = useParams()
   const [params] = useSearchParams()
   const jobId = params.get('job')
+  const analysisId = params.get('analysis')
+  const actionId = params.get('action')
   const { session } = useAuth()
   const userId = session?.user.id
   if (!id || !userId) return <LoadingMessage />
-  return <EditorLoader key={`${userId}/${id}/${jobId ?? ''}`} resumeId={id} userId={userId} jobId={jobId} />
+  return <EditorLoader key={`${userId}/${id}/${jobId ?? ''}/${analysisId ?? ''}/${actionId ?? ''}`} resumeId={id} userId={userId} jobId={jobId} analysisId={analysisId} actionId={actionId} />
 }
 
-function EditorLoader({ resumeId, userId, jobId }: { resumeId: string; userId: string; jobId: string | null }) {
+function EditorLoader({ resumeId, userId, jobId, analysisId, actionId }: {
+  resumeId: string; userId: string; jobId: string | null; analysisId: string | null; actionId: string | null
+}) {
   const load = useCallback(async () => {
-    const targetJob = jobId ? await getJob(jobId) : undefined
+    const handoff = analysisId && actionId
+      ? editorHandoff(await getAnalysisDetail(analysisId), resumeId, actionId) : null
+    const targetJob = handoff?.targetJob ?? (jobId ? await getJob(jobId) : undefined)
     // Older resumes may have no stored PDF; the backend then uses the saved text.
     const pdf = await loadResumePdf(userId, resumeId).catch(() => null)
     const opened = await openResumeEditor(resumeId, pdf)
-    return { opened, targetJob }
-  }, [jobId, resumeId, userId])
+    return { opened, targetJob, initialPrompt: handoff?.initialPrompt }
+  }, [jobId, resumeId, userId, analysisId, actionId])
   const { data, error, retry } = useApi(load)
   const slow = useSlowRequest(!data && !error)
 
@@ -43,17 +50,17 @@ function EditorLoader({ resumeId, userId, jobId }: { resumeId: string; userId: s
     return (
       <div className="space-y-4">
         <ErrorMessage message={error} onRetry={retry} />
-        {jobId && <Link to={`/documents/${resumeId}/edit`} className="block text-sm underline">Open editor without a job</Link>}
+        {(jobId || analysisId) && <Link to={`/documents/${resumeId}/edit`} className="block text-sm underline">Open editor without a suggestion</Link>}
         <Link to="/documents" className="text-sm underline">Back to documents</Link>
       </div>
     )
   }
   if (!data) return <LoadingMessage label="Preparing your resume…" slow={slow} />
-  return <ResumeEditor resumeId={resumeId} userId={userId} opened={data.opened} targetJob={data.targetJob} />
+  return <ResumeEditor resumeId={resumeId} userId={userId} opened={data.opened} targetJob={data.targetJob} initialPrompt={data.initialPrompt} />
 }
 
 // Renders the actual PDF for the "PDF" view, refreshing shortly after edits.
-function usePdfPreview(resumeId: string, blocks: ResumeBlock[], active: boolean) {
+function usePdfPreview(resumeId: string, blocks: ResumeBlock[], active: boolean, singlePage: boolean) {
   const [state, setState] = useState<{ url: string | null; error: string | null }>({ url: null, error: null })
   const urlRef = useRef<string | null>(null)
 
@@ -63,7 +70,7 @@ function usePdfPreview(resumeId: string, blocks: ResumeBlock[], active: boolean)
     if (!active) return
     let cancelled = false
     const timer = window.setTimeout(() => {
-      renderResumePdf(resumeId, { blocks }).then(
+      renderResumePdf(resumeId, { blocks }, singlePage).then(
         (pdf) => {
           if (cancelled) return
           const previous = urlRef.current
@@ -79,7 +86,7 @@ function usePdfPreview(resumeId: string, blocks: ResumeBlock[], active: boolean)
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [resumeId, blocks, active])
+  }, [resumeId, blocks, active, singlePage])
 
   return state
 }
@@ -107,19 +114,21 @@ function useChatOpen(startOpen: boolean) {
   return [open, update] as const
 }
 
-function ResumeEditor({ resumeId, userId, opened, targetJob }: {
-  resumeId: string; userId: string; opened: EditorDocumentResponse; targetJob?: JobOut
+function ResumeEditor({ resumeId, userId, opened, targetJob, initialPrompt }: {
+  resumeId: string; userId: string; opened: EditorDocumentResponse; targetJob?: JobOut; initialPrompt?: string
 }) {
-  const editor = useResumeEditor({ resumeId, userId, opened, targetJob })
+  const [singlePage, setSinglePage] = useState(opened.source_page_count === 1)
+  const editor = useResumeEditor({ resumeId, userId, opened, targetJob, singlePage })
   const { jobs: savedJobs } = useSavedJobs()
-  const [chatOpen, setChatOpen] = useChatOpen(Boolean(targetJob))
+  const [chatOpen, setChatOpen] = useChatOpen(Boolean(targetJob || initialPrompt))
   const [view, setView] = useState<'preview' | 'pdf'>('preview')
   const [showChanges, setShowChanges] = useState(true)
   const [focus, setFocus] = useState<{ blockId: string; at: number } | null>(null)
   const [downloading, setDownloading] = useState(false)
   const [downloadError, setDownloadError] = useState<string | null>(null)
-  const pdf = usePdfPreview(resumeId, editor.tracked.blocks, view === 'pdf')
+  const pdf = usePdfPreview(resumeId, editor.tracked.blocks, view === 'pdf', singlePage)
   const { tracked, setTracked } = editor
+  const exportError = downloadError ?? (!chatOpen ? editor.saveError : null)
 
   const pending = tracked.removed.length
     + tracked.blocks.filter((block) => highlightOf(tracked, block.id) !== null).length
@@ -128,7 +137,7 @@ function ResumeEditor({ resumeId, userId, opened, targetJob }: {
     setDownloading(true)
     setDownloadError(null)
     try {
-      const blob = await renderResumePdf(resumeId, { blocks: tracked.blocks })
+      const blob = await renderResumePdf(resumeId, { blocks: tracked.blocks }, singlePage)
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
@@ -181,6 +190,11 @@ function ResumeEditor({ resumeId, userId, opened, targetJob }: {
               </button>
             ))}
           </div>
+          <label className="inline-flex items-center gap-1.5 text-sm">
+            <input type="checkbox" checked={singlePage} disabled={editor.streaming || editor.saving || downloading}
+              onChange={(event) => setSinglePage(event.target.checked)} />
+            Fit to one page
+          </label>
           {view === 'preview' && (
             <label className="inline-flex items-center gap-1.5 text-sm">
               <input type="checkbox" checked={showChanges} onChange={(event) => setShowChanges(event.target.checked)} />
@@ -217,7 +231,7 @@ function ResumeEditor({ resumeId, userId, opened, targetJob }: {
       </div>
 
       <section aria-label="Resume preview" className="relative h-[75vh] min-h-0 lg:col-start-1 lg:row-start-2 lg:h-auto">
-        {downloadError && <div className="absolute inset-x-4 top-3 z-10"><ErrorMessage message={downloadError} /></div>}
+        {exportError && <div className="absolute inset-x-4 top-3 z-10"><ErrorMessage message={exportError} /></div>}
         {view === 'preview' ? (
           <ResumePreview
             tracked={tracked}
@@ -253,6 +267,7 @@ function ResumeEditor({ resumeId, userId, opened, targetJob }: {
         </div>
         <div className="flex h-[80vh] min-h-0 flex-col border-gray-200 bg-gray-50 lg:h-auto lg:w-[460px] lg:border-l xl:w-[520px]">
           <EditorChat
+            initialPrompt={initialPrompt}
             messages={editor.messages}
             aiEnabled={opened.ai_enabled}
             streaming={editor.streaming}

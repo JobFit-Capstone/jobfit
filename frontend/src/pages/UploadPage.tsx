@@ -4,7 +4,7 @@ import ResumeSummary from '../components/ResumeSummary'
 import { ErrorMessage, SLOW_SERVER_MESSAGE } from '../components/StatusMessage'
 import { useSlowRequest } from '../hooks/useSlowRequest'
 import { useAuth } from '../context/AuthContext'
-import { downloadResumeJsonl, uploadResume } from '../services/api'
+import { uploadResume } from '../services/api'
 import { storeResumePdf } from '../services/resumeStorage'
 import { saveLastResume } from '../services/lastResume'
 import type { ResumeUploadResponse } from '../types/api'
@@ -38,8 +38,6 @@ export default function UploadPage() {
   const [dragging, setDragging] = useState(false)
   const [progress, setProgress] = useState(0)
   const [uploadError, setUploadError] = useState<string | null>(null)
-  const [downloading, setDownloading] = useState(false)
-  const [downloadError, setDownloadError] = useState<string | null>(null)
   const [result, setResult] = useState<ResumeUploadResponse | null>(null)
   const [storingPdf, setStoringPdf] = useState(false)
   const [pdfError, setPdfError] = useState(false)
@@ -62,7 +60,6 @@ export default function UploadPage() {
   }
 
   function reset() {
-    setDownloadError(null)
     setPdfError(false)
     setFile(null)
     setResult(null)
@@ -103,19 +100,6 @@ export default function UploadPage() {
     }
   }
 
-  async function downloadJsonl() {
-    if (!result) return
-    setDownloading(true)
-    setDownloadError(null)
-    try {
-      await downloadResumeJsonl(result.resume_id)
-    } catch (error) {
-      setDownloadError(errorMessage(error, 'Download failed. Please try again.'))
-    } finally {
-      setDownloading(false)
-    }
-  }
-
   function handleDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault()
     setDragging(false)
@@ -138,14 +122,6 @@ export default function UploadPage() {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={downloadJsonl}
-              disabled={downloading}
-              className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium hover:bg-gray-100 disabled:opacity-50"
-            >
-              {downloading ? 'Downloading…' : 'Download parsed resume'}
-            </button>
-            <button
-              type="button"
               onClick={reset}
               disabled={storingPdf}
               className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium hover:bg-gray-100"
@@ -162,7 +138,6 @@ export default function UploadPage() {
             </Link>
           </div>
         </div>
-        {downloadError && <ErrorMessage message={downloadError} onRetry={downloadJsonl} />}
         {storingPdf && <p role="status" className="text-sm text-gray-600">Saving the original PDF…</p>}
         {pdfError && session && file && (
           <ErrorMessage

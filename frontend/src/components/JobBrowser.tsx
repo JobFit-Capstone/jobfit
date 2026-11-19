@@ -98,10 +98,16 @@ function ResumeSkillOverlap({ jobId, resumeId }: { jobId: string; resumeId?: str
               ))}
             </ul>
           ) : <p className="text-sm text-slate-600">No tracked skills found in this posting.</p>}
-          <Link to={`/documents/${overlap.resume_id}/edit?${jobQuery}`}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
-            <Sparkles size={16} aria-hidden /> Tailor resume with AI
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link to={`/analyze?${new URLSearchParams({ job: jobId, resume: overlap.resume_id })}`}
+              className="inline-flex items-center rounded-lg border border-indigo-200 px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50">
+              Compare my resume
+            </Link>
+            <Link to={`/documents/${overlap.resume_id}/edit?${jobQuery}`}
+              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
+              <Sparkles size={16} aria-hidden /> Tailor resume with AI
+            </Link>
+          </div>
         </>
       )}
     </section>

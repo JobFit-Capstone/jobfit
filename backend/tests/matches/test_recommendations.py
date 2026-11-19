@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from auth.dependencies import get_current_profile_id
 from libraries.embeddings.text_builder import content_hash, job_text, resume_text
+from libraries.request_timing import RecommendationTimingMiddleware, request_id
 from routers.match_router import recommendation_service, router
 from services.match_scoring_service import MatchScoringService
 from services.recommendation_service import RecommendationService
@@ -152,3 +153,32 @@ def test_routes_authenticate_and_use_authenticated_owner(setup):
     assert response.json()["items"][0]["salary_text"] == "$45–$55/hr"
     repository.owned_resume.assert_called_once_with(resume.id, user_id)
     assert client.post(f"{url}/matches/{job.id}").status_code == 200
+
+
+def test_recommendation_timings_are_correlated_and_include_failures(setup, caplog):
+    service, repository, resume, _, _, _ = setup
+    app = FastAPI()
+    app.add_middleware(RecommendationTimingMiddleware)
+    app.include_router(router)
+    app.dependency_overrides[recommendation_service] = lambda: service
+    app.dependency_overrides[get_current_profile_id] = lambda: uuid4()
+    client = TestClient(app)
+    url = f"/api/resumes/{resume.id}/recommendations"
+
+    with caplog.at_level("INFO", logger="uvicorn.error.recommendation_timing"):
+        response = client.get(url)
+        assert response.status_code == 200
+        correlation_id = response.headers["x-request-id"]
+        messages = [record.getMessage() for record in caplog.records]
+        for stage in ("resume_validation", "candidate_retrieval", "scoring_and_sorting", "request_total"):
+            assert any(f"request_id={correlation_id} stage={stage} duration_ms=" in message for message in messages)
+        assert request_id.get() is None
+
+        caplog.clear()
+        repository.owned_resume.return_value = None
+        response = client.get(url)
+        assert response.status_code == 404
+        assert response.headers["x-request-id"] != correlation_id
+        assert "outcome=error" in caplog.text
+        assert "status=404" in caplog.text
+        assert request_id.get() is None

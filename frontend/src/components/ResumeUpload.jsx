@@ -44,10 +44,10 @@ const ResumeUpload = () => {
         throw new Error("Upload failed.");
       }
 
-      const data = await response.json();
+      await response.json();
       setStatus("success");
       setSuccessMessage("Resume uploaded successfully.");
-    } catch (err) {
+    } catch {
       setStatus("error");
       setError("Something went wrong with the file upload.");
     }

@@ -244,3 +244,9 @@ frontend/.env.local
 # Supabase local state
 supabase/.temp/
 supabase/.branches/
+
+# Private release backups and local test credentials; never commit these.
+.release-private/
+
+# Generated release logs and screenshots; keep tests and summaries in Git.
+docs/testing/evidence/

@@ -133,6 +133,7 @@ def test_upload_returns_structured_resume(upload, sample_pdf):
     assert {"education", "skills", "projects"} <= set(parsed_resume["sections"])
     assert "Python" in parsed_resume["skills"]["Languages"]
     assert len(parsed_resume["projects"]) == 2
+    assert body["feedback"]["strengths"]
 
 
 def test_upload_persists_resume_and_sections(

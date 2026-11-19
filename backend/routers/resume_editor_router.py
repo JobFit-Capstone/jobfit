@@ -36,7 +36,7 @@ async def render_editor_pdf(
     profile_id: UUID = Depends(get_current_profile_id),
     service: ResumeEditorService = Depends(resume_editor_service),
 ) -> Response:
-    pdf = await service.render_pdf(profile_id, resume_id, body.document)
+    pdf = await service.render_pdf(profile_id, resume_id, body.document, single_page=body.single_page)
     return Response(
         content=pdf,
         media_type="application/pdf",

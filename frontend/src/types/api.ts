@@ -50,6 +50,7 @@ export interface ResumeUploadResponse {
   page_count: number;
   word_count: number;
   parsed_resume: ParsedResume;
+  feedback: ResumeFeedback;
 }
 
 export interface JobSearchItem {
@@ -185,5 +186,34 @@ export interface KeywordEvidence {
 }
 
 export interface AnalysisDetail extends AnalysisHistoryItem {
+  resume_id: string
   keyword_evidence: KeywordEvidence[]
+  resume_feedback: ResumeFeedback
+  requirements: RequirementFinding[]
+  tfidf_score?: number | null
+  scoring_version?: string | null
+  semantic_fallback_reason?: string | null
+  posting_terms?: { term: string; posting_excerpt: string }[]
+  target_job?: JobOut | null
+}
+
+export interface ResumeFinding {
+  title: string
+  message: string
+  evidence: string | null
+}
+
+export interface ResumeFeedback {
+  strengths: ResumeFinding[]
+  improvements: ResumeFinding[]
+}
+
+export interface RequirementFinding {
+  kind: 'skill' | 'education' | 'experience'
+  label: string
+  priority: 'required' | 'preferred' | 'unspecified'
+  status: 'supported' | 'limited' | 'unverified'
+  posting_excerpt: string
+  resume_excerpts: string[]
+  guidance: string
 }

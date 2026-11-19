@@ -78,9 +78,10 @@ interface Options {
   userId: string
   opened: EditorDocumentResponse
   targetJob?: JobOut
+  singlePage: boolean
 }
 
-export function useResumeEditor({ resumeId, userId, opened, targetJob }: Options) {
+export function useResumeEditor({ resumeId, userId, opened, targetJob, singlePage }: Options) {
   const [tracked, setTracked] = useState<TrackedDocument>(() => emptyTracking(opened.document.blocks))
   const [messages, setMessages] = useState<ChatMessage[]>(() => [{
     id: 'welcome',
@@ -98,6 +99,7 @@ export function useResumeEditor({ resumeId, userId, opened, targetJob }: Options
   const [targetJobs, setTargetJobs] = useState<JobOut[]>(() => targetJob ? [targetJob] : [])
   const [streaming, setStreaming] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [savedJson, setSavedJson] = useState(() => JSON.stringify(opened.document.blocks))
   const [lastEdit, setLastEdit] = useState<{ blockId: string; at: number } | null>(null)
 
@@ -150,13 +152,14 @@ export function useResumeEditor({ resumeId, userId, opened, targetJob }: Options
     if (savingRef.current) return
     savingRef.current = true
     setSaving(true)
+    setSaveError(null)
     const content = blocks ?? trackedRef.current.blocks
     // A name from "save resume as …" or the AI also becomes the field's value.
     const requested = requestedName ? cleanFilename(requestedName) : ''
     if (requested) setCustomFilename(requested)
     const name = `${requested || cleanFilename(filename) || autoFilename}.pdf`
     try {
-      const pdf = await renderResumePdf(resumeId, { blocks: content })
+      const pdf = await renderResumePdf(resumeId, { blocks: content }, singlePage)
       const file = new File([pdf], name, { type: 'application/pdf' })
       const uploaded = await uploadResume(file, () => {})
       saveLastResume(userId, { id: uploaded.resume_id, filename: uploaded.filename ?? name })
@@ -168,12 +171,14 @@ export function useResumeEditor({ resumeId, userId, opened, targetJob }: Options
         notify({ tone: 'error', content: `Saved "${name}", but its PDF couldn't be stored for preview. Download it from here to keep a copy.` })
       }
     } catch (error) {
-      notify({ tone: 'error', content: `Couldn't save the resume: ${errorMessage(error)}` })
+      const message = `Couldn't save the resume: ${errorMessage(error)}`
+      setSaveError(message)
+      notify({ tone: 'error', content: message })
     } finally {
       savingRef.current = false
       setSaving(false)
     }
-  }, [autoFilename, filename, notify, resumeId, userId])
+  }, [autoFilename, filename, notify, resumeId, singlePage, userId])
 
   const send = useCallback(async (raw: string) => {
     const text = raw.trim()
@@ -213,6 +218,7 @@ export function useResumeEditor({ resumeId, userId, opened, targetJob }: Options
         message: text,
         history,
         job_ids: targetJobs.map((job) => job.id),
+        single_page: singlePage,
       }, (event) => {
         switch (event.type) {
           case 'text':
@@ -252,7 +258,7 @@ export function useResumeEditor({ resumeId, userId, opened, targetJob }: Options
       setStreaming(false)
     }
     if (outcome.save && outcome.blocks) await save(outcome.save.filename, outcome.blocks)
-  }, [notify, opened.ai_enabled, patchMessage, resumeId, save, targetJobs])
+  }, [notify, opened.ai_enabled, patchMessage, resumeId, save, singlePage, targetJobs])
 
   const stop = useCallback(() => abortRef.current?.abort(), [])
 
@@ -285,6 +291,7 @@ export function useResumeEditor({ resumeId, userId, opened, targetJob }: Options
     streaming,
     save,
     saving,
+    saveError,
     dirty,
     // The file name shown and used for saving and downloading, without ".pdf".
     filename,

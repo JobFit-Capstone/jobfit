@@ -47,14 +47,18 @@ flowchart LR
   API --> DB[Supabase PostgreSQL + pgvector]
   API -->|Create vectors| Voyage[Voyage embeddings]
   API -->|Editor chat and tools| Claude[Anthropic Claude]
-  UI -->|Authenticated PDF upload/download| Storage[Private Supabase Storage]
+  API -->|Owned PDF upload/delete| Storage[Private Supabase Storage]
+  UI -->|Authenticated PDF download| Storage
   ATS[ATS providers and JSearch] --> API
 ```
 
 The backend stores extracted text, sections, skills, embeddings, jobs, and analysis
-results in PostgreSQL. The frontend also stores original and edited PDFs in the
+results in PostgreSQL. The backend stores original and edited PDFs in the
 private `resume-pdfs` Supabase bucket at `<user_id>/<resume_id>.pdf` for preview and
-download. Storage uses account-scoped policies. The backend parses PDF bytes but
+download. The frontend sends PDFs to an authenticated backend endpoint; direct
+browser uploads are denied. Storage reads use account-scoped policies, and
+upload/deletion locks prevent delayed uploads from recreating deleted PDFs.
+The backend parses PDF bytes but
 does not store the original PDF in a database column; multipart uploads may spool
 to temporary disk. If PDF storage fails after analysis data was saved, the UI
 reports the partial success. Resume deletion removes the stored PDF and database
@@ -191,7 +195,7 @@ TEST_DATABASE_URL=
 
 - `DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_JWKS_URL` are required to start
   the API. Templates contain public local-development defaults, not hosted credentials.
-- `SUPABASE_SERVICE_ROLE_KEY` is required for server-side PDF deletion. Use the
+- `SUPABASE_SERVICE_ROLE_KEY` is required for server-side PDF upload and deletion. Use the
   matching project's service-role JWT or secret key only on the backend; missing
   or public credentials fail closed. Other features can start without this key.
 - `EMBEDDING_DIM` must remain `1024` to match the database schema.

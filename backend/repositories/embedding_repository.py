@@ -72,6 +72,6 @@ class JobEmbeddingRepository:
 
 
 def embedding_repository(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> EmbeddingRepository:
     return EmbeddingRepository(db)

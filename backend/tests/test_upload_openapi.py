@@ -9,7 +9,8 @@ def test_upload_openapi_restores_multipart_without_changing_auth_dependencies():
     app.include_router(resume_router)
     app.include_router(editor_router)
     paths = app.openapi()["paths"]
-    for path, required in (("/api/resumes/upload", True), ("/api/resumes/{resume_id}/editor", False)):
+    for path, required in (("/api/resumes/upload", True), ("/api/resumes/{resume_id}/pdf", True),
+                           ("/api/resumes/{resume_id}/editor", False)):
         operation = paths[path]["post"]
         body = operation["requestBody"]
         assert body["required"] is required

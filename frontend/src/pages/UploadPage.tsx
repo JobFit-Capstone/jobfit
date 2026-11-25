@@ -77,18 +77,18 @@ export default function UploadPage() {
       saveLastResume(userId, { id: resume.resume_id, filename: resume.filename ?? file.name })
       setResult(resume)
       setStatus('success')
-      await savePdf(userId, resume.resume_id, file)
+      await savePdf(resume.resume_id, file)
     } catch (error) {
       setUploadError(errorMessage(error, 'Upload failed. Please try again.'))
       setStatus('error')
     }
   }
 
-  async function savePdf(userId: string, resumeId: string, pdf: File) {
+  async function savePdf(resumeId: string, pdf: File) {
     setStoringPdf(true)
     setPdfError(false)
     try {
-      await storeResumePdf(userId, resumeId, pdf)
+      await storeResumePdf(resumeId, pdf)
     } catch {
       setPdfError(true)
     } finally {
@@ -138,7 +138,7 @@ export default function UploadPage() {
         {pdfError && session && file && (
           <ErrorMessage
             message="Your resume was parsed, but the original PDF could not be saved for preview."
-            onRetry={() => void savePdf(session.user.id, result.resume_id, file)}
+            onRetry={() => void savePdf(result.resume_id, file)}
           />
         )}
         {!storingPdf && !pdfError && <Link to="/documents" className="text-sm underline">View PDF in Documents</Link>}

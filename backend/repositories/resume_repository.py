@@ -49,6 +49,16 @@ class ResumeRepository:
     )
     return result.scalar_one_or_none()
 
+  async def lock_owned_resume_for_upload(self, resume_id: UUID, user_id: UUID) -> Resume | None:
+    # NO KEY UPDATE serializes uploads and blocks deletion, while allowing the
+    # Storage trigger's KEY SHARE check on its separate database connection.
+    result = await self.db.execute(
+      select(Resume)
+      .where(Resume.id == resume_id, Resume.user_id == user_id)
+      .with_for_update(key_share=True)
+    )
+    return result.scalar_one_or_none()
+
   async def delete_resume(self, resume_id: UUID, user_id: UUID) -> bool:
     # resume_sections.resume_id is ON DELETE CASCADE, so the database removes the sections
     result = await self.db.execute(
@@ -59,7 +69,7 @@ class ResumeRepository:
     return result.rowcount > 0
 
 def resume_repository(
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ) -> ResumeRepository:
   return ResumeRepository(db)
 

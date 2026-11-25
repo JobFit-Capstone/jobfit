@@ -32,7 +32,7 @@ class UploadBoundaryMiddleware:
     async def __call__(self, scope, receive, send):
         parts = scope.get("path", "").strip("/").split("/")
         upload = parts == ["api", "resumes", "upload"] or (
-            len(parts) == 4 and parts[:2] == ["api", "resumes"] and parts[-1] == "editor"
+            len(parts) == 4 and parts[:2] == ["api", "resumes"] and parts[-1] in {"editor", "pdf"}
         )
         if scope["type"] != "http" or scope["method"] != "POST" or not upload:
             return await self.app(scope, receive, send)

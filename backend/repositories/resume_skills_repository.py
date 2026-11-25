@@ -26,6 +26,6 @@ class ResumeSkillsRepository:
     return list(result.all())
 
 def resume_skills_repository(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
   ) -> ResumeSkillsRepository:
   return ResumeSkillsRepository(db)

@@ -33,6 +33,6 @@ class ProfileRepository:
     return result.scalar_one_or_none()
 
 def profile_repository(
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ) -> ProfileRepository:
   return ProfileRepository(db)

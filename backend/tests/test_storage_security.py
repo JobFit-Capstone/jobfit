@@ -43,12 +43,16 @@ def test_resume_pdf_bucket_is_private_and_bounded(connection):
 
 def test_storage_objects_are_scoped_to_authenticated_account(connection):
     owner, other = uuid4(), uuid4()
-    own_path, other_path = f"{owner}/{uuid4()}.pdf", f"{other}/{uuid4()}.pdf"
+    own_resume, other_resume, pending_resume = uuid4(), uuid4(), uuid4()
+    own_path, other_path = f"{owner}/{own_resume}.pdf", f"{other}/{other_resume}.pdf"
     for user_id in (owner, other):
         connection.execute(text("""
             INSERT INTO auth.users (id, email, raw_user_meta_data)
             VALUES (:id, :email, '{}')
         """), {"id": user_id, "email": f"{user_id}@example.test"})
+    for resume_id, user_id in ((own_resume, owner), (other_resume, other), (pending_resume, owner)):
+        connection.execute(text("INSERT INTO resumes (id, user_id, raw_text) VALUES (:id, :user, 'Synthetic resume')"),
+                           {"id": resume_id, "user": user_id})
     for path in (own_path, other_path):
         connection.execute(text("""
             INSERT INTO storage.objects (bucket_id, name) VALUES ('resume-pdfs', :path)
@@ -64,18 +68,15 @@ def test_storage_objects_are_scoped_to_authenticated_account(connection):
     """), {"own_path": own_path, "other_path": other_path}).all()
     assert visible == [own_path]
 
-    # A valid own upload proves that subsequent denial is an account boundary,
-    # rather than simply a lack of INSERT privilege on the entire table.
-    connection.execute(text("""
-        INSERT INTO storage.objects (bucket_id, name) VALUES ('resume-pdfs', :path)
-    """), {"path": f"{owner}/{uuid4()}.pdf"})
-    with connection.begin_nested() as savepoint:
-        with pytest.raises(DBAPIError) as denied:
-            connection.execute(text("""
-                INSERT INTO storage.objects (bucket_id, name) VALUES ('resume-pdfs', :path)
-            """), {"path": f"{other}/{uuid4()}.pdf"})
-        assert denied.value.orig.sqlstate == '42501'
-        savepoint.rollback()
+    # Browser inserts are denied even for a valid owned, surviving resume.
+    for path in (f"{owner}/{pending_resume}.pdf", other_path):
+        with connection.begin_nested() as savepoint:
+            with pytest.raises(DBAPIError) as denied:
+                connection.execute(text("""
+                    INSERT INTO storage.objects (bucket_id, name) VALUES ('resume-pdfs', :path)
+                """), {"path": path})
+            assert denied.value.orig.sqlstate == '42501'
+            savepoint.rollback()
 
     # Match the Storage service's delete transaction context for these metadata
     # fixtures. The authenticated role and its RLS policies remain active.
@@ -89,3 +90,18 @@ def test_storage_objects_are_scoped_to_authenticated_account(connection):
     assert connection.scalar(text("""
         SELECT count(*) FROM storage.objects WHERE bucket_id = 'resume-pdfs' AND name = :path
     """), {"path": other_path}) == 1
+
+
+def test_even_privileged_storage_insert_cannot_attach_to_deleted_resume(connection):
+    owner, resume_id = uuid4(), uuid4()
+    connection.execute(text("INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES (:id, :email, '{}')"),
+                       {"id": owner, "email": f"{owner}@example.test"})
+    connection.execute(text("INSERT INTO resumes (id, user_id, raw_text) VALUES (:id, :user, 'Synthetic resume')"),
+                       {"id": resume_id, "user": owner})
+    connection.execute(text("DELETE FROM resumes WHERE id = :id"), {"id": resume_id})
+    with connection.begin_nested() as savepoint:
+        with pytest.raises(DBAPIError) as denied:
+            connection.execute(text("INSERT INTO storage.objects (bucket_id, name) VALUES ('resume-pdfs', :path)"),
+                               {"path": f"{owner}/{resume_id}.pdf"})
+        assert denied.value.orig.sqlstate == '23503'
+        savepoint.rollback()

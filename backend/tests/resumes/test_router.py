@@ -262,3 +262,34 @@ def test_parse_timeout_returns_clean_422(upload, sample_pdf, monkeypatch, resume
     assert response.status_code == 422
     assert response.json()["detail"] == "PDF processing timed out."
     assert resume_repo.resumes == []
+
+
+def test_resume_creation_commit_completes_before_success_is_sent(app, sample_pdf, monkeypatch):
+    from database.session import get_db
+    from repositories.resume_repository import ResumeRepository
+    db = AsyncMock()
+    db.commit.side_effect = RuntimeError("synthetic commit failure")
+    async def session():
+        try:
+            yield db
+            await db.commit()
+        except Exception:
+            await db.rollback()
+            raise
+    async def insert(self, resume):
+        resume.id = uuid4()
+        return resume
+    app.dependency_overrides.pop(resume_repository)
+    app.dependency_overrides[get_db] = session
+    monkeypatch.setattr(ResumeRepository, "insert_resume", insert)
+    sent = []
+    async def observed(scope, receive, send):
+        async def observe(message):
+            if message["type"] == "http.response.start":
+                sent.append(message["status"])
+            await send(message)
+        await app(scope, receive, observe)
+    with pytest.raises(RuntimeError, match="synthetic commit failure"):
+        TestClient(observed).post(URL, files={"file": ("resume.pdf", sample_pdf, "application/pdf")})
+    assert sent == [500]
+    db.rollback.assert_awaited_once()

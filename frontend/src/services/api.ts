@@ -176,6 +176,13 @@ export function analyzeDescription(resumeId: string, title: string, description:
   })
 }
 
+export async function uploadResumePdf(resumeId: string, file: File): Promise<void> {
+  const upload = await preparePdfUpload(file, file.name)
+  return request<void>(`/api/resumes/${encodeURIComponent(resumeId)}/pdf`, {
+    method: 'POST', headers: { 'Content-Type': upload.contentType }, body: upload.body,
+  })
+}
+
 export function deleteResume(id: string) {
   return request<void>(`/api/resumes/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }

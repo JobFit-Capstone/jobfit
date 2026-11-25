@@ -34,6 +34,7 @@ def write_json(path, value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-ref", required=True)
+    parser.add_argument("--api-base-url", required=True, help="Deployed JobFit backend URL")
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--apply-bucket-settings", action="store_true")
     args = parser.parse_args()
@@ -66,6 +67,10 @@ def main():
 
         def request(method, path, *, token=admin, **kwargs):
             return client.request(method, path, headers={**headers(token), **kwargs.pop("headers", {})}, **kwargs)
+
+        def api_request(method, path, token, **kwargs):
+            return httpx.request(method, args.api_base_url.rstrip("/") + path,
+                                 headers={"Authorization": f"Bearer {token}"}, timeout=60, **kwargs)
 
         def download(path, token=admin):
             return request("GET", f"/storage/v1/object/authenticated/{BUCKET}/{path}", token=token,
@@ -159,8 +164,15 @@ def main():
             with pymupdf.open() as pdf:
                 pdf.new_page().insert_text((72, 72), "Temporary JobFit storage acceptance PDF")
                 contents = pdf.tobytes()
-            own = f"{accounts[0]}/release-{uuid4().hex}.pdf"
-            check("A uploads own PDF", upload(own, contents, a).is_success)
+            parsed = api_request("POST", "/api/resumes/upload", a,
+                                 files={"file": ("synthetic.pdf", contents, "application/pdf")})
+            check("A creates a resume through the backend", parsed.is_success)
+            resume_id = parsed.json()["resume_id"]
+            own = f"{accounts[0]}/{resume_id}.pdf"
+            check("A cannot upload directly to Storage", not upload(own, contents, a).is_success)
+            stored = api_request("POST", f"/api/resumes/{resume_id}/pdf", a,
+                                 files={"file": ("synthetic.pdf", contents, "application/pdf")})
+            check("A stores the original through the backend", stored.status_code == 204)
             check("A reads own PDF", download(own, a).content == contents)
             read = download(own, b)
             check("B cannot read A object", not read.is_success, status=read.status_code)
@@ -170,28 +182,35 @@ def main():
             deleted = request("DELETE", f"/storage/v1/object/{BUCKET}", token=b, json={"prefixes": [own]})
             check("B cannot delete A object", (not deleted.is_success or deleted.json() == [])
                   and download(own, a).content == contents, status=deleted.status_code)
-            intrusion = upload(f"{accounts[0]}/release-intrusion-{uuid4().hex}.pdf", contents, b)
+            intrusion = upload(f"{accounts[0]}/{uuid4()}.pdf", contents, b)
             check("B cannot upload into A folder", not intrusion.is_success, status=intrusion.status_code)
             public = client.get(f"/storage/v1/object/public/{BUCKET}/{own}")
             check("anonymous public URL cannot read private PDF", not public.is_success, status=public.status_code)
-            non_pdf = upload(f"{accounts[0]}/release-{uuid4().hex}.txt", b"not a PDF", a, "text/plain")
+            non_pdf = upload(f"{accounts[0]}/release-{uuid4().hex}.txt", b"not a PDF", admin, "text/plain")
             mime_error = non_pdf.json()
             mime_reason = str(mime_error).lower()
             check("Storage rejects non-PDF MIME", not non_pdf.is_success and
                   (str(mime_error.get("statusCode")) == "415" or "mime" in mime_reason),
                   status=non_pdf.status_code, storage_status=mime_error.get("statusCode"))
-            oversized = upload(f"{accounts[0]}/release-big-{uuid4().hex}.pdf", contents + b"0" * 5242881, a)
+            oversized = upload(f"{accounts[0]}/release-big-{uuid4().hex}.pdf", contents + b"0" * 5242881, admin)
             size_error = oversized.json()
             size_reason = str(size_error).lower()
             check("Storage rejects PDF above 5 MiB", not oversized.is_success and
                   (str(size_error.get("statusCode")) == "413" or "maximum allowed size" in size_reason),
                   status=oversized.status_code, storage_status=size_error.get("statusCode"))
             check("A PDF unchanged after negative tests", download(own, a).content == contents)
-            deleted = request("DELETE", f"/storage/v1/object/{BUCKET}", token=a, json={"prefixes": [own]})
+            deleted = api_request("DELETE", f"/api/resumes/{resume_id}", a)
             after_delete = download(own, a)
             check("A deletes own PDF", deleted.is_success and not after_delete.is_success,
-                  delete_status=deleted.status_code, returned_count=len(deleted.json()) if deleted.is_success else None,
+                  delete_status=deleted.status_code, returned_count=None,
                   fresh_read_status=after_delete.status_code)
+            late = api_request("POST", f"/api/resumes/{resume_id}/pdf", a,
+                               files={"file": ("synthetic.pdf", contents, "application/pdf")})
+            check("delayed upload cannot recreate a deleted PDF", late.status_code == 404
+                  and not download(own, a).is_success)
+            late_provider = upload(own, contents, admin)
+            check("Storage metadata guard rejects late privileged upload", not late_provider.is_success
+                  and not download(own, a).is_success)
         except Exception as exc:
             # Do not emit request headers, tokens, API keys or provider responses.
             result["error_type"] = type(exc).__name__

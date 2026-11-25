@@ -62,6 +62,6 @@ class ResumeSectionsRepository:
     return result.rowcount
 
 def resume_sections_repository(
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ) -> ResumeSectionsRepository:
   return ResumeSectionsRepository(db)

@@ -7,6 +7,7 @@ from repositories.resume_repository import ResumeRepository, resume_repository
 from services.resume_service import MAX_UPLOAD_BYTES, ResumeService, resume_service
 from services.resume_deletion_service import ResumeDeletionService, resume_deletion_service
 from libraries.uploads import pdf_upload_openapi
+from services.resume_pdf_service import ResumePdfService, resume_pdf_service
 
 router = APIRouter(prefix="/api/resumes", tags=["resumes"])
 
@@ -58,6 +59,26 @@ async def _upload_file(file, profile_id, service):
     # without loading the entire file into memory. The service returns the 413.
     contents = await file.read(MAX_UPLOAD_BYTES + 1)
     return await service.upload_resume(profile_id, file.filename, contents)
+
+
+@router.post("/{resume_id}/pdf", status_code=204, openapi_extra=pdf_upload_openapi(required=True))
+async def store_resume_pdf(
+    resume_id: UUID,
+    request: Request,
+    profile_id: UUID = Depends(get_current_profile_id),
+    service: ResumePdfService = Depends(resume_pdf_service, scope="function"),
+) -> Response:
+    from libraries.uploads import pdf_upload
+
+    file = await pdf_upload(request, required=True)
+    try:
+        if file.content_type != "application/pdf":
+            raise HTTPException(400, "Only PDF files are accepted.")
+        contents = await file.read(MAX_UPLOAD_BYTES + 1)
+    finally:
+        await file.close()
+    await service.store(resume_id, profile_id, contents)
+    return Response(status_code=204)
 
 
 @router.delete("/{resume_id}", status_code=status.HTTP_204_NO_CONTENT)

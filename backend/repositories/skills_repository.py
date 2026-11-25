@@ -34,6 +34,6 @@ class SkillRepository:
     return list(result.all())
 
 def skill_repository(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
   ) -> SkillRepository:
   return SkillRepository(db)

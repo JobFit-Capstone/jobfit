@@ -74,3 +74,31 @@ def test_legacy_service_role_key_is_supported(monkeypatch):
     key = jwt.encode({"role": "service_role"}, "x" * 32, algorithm="HS256")
     storage.ResumePdfStorage("https://example.test", key).delete_pdf(uuid4(), uuid4())
     request.assert_called_once()
+
+
+def test_server_upload_is_create_only_and_has_bounded_timeout(monkeypatch):
+    send = MagicMock(return_value=io.BytesIO(b'{"Key":"resume-pdfs/test"}'))
+    monkeypatch.setattr(storage, "urlopen", send)
+    owner, resume = uuid4(), uuid4()
+    storage.ResumePdfStorage("https://example.test", "sb_secret_test").upload_pdf(owner, resume, b"%PDF-synthetic")
+    request = send.call_args.args[0]
+    assert request.full_url.endswith(f"/resume-pdfs/{owner}/{resume}.pdf")
+    assert request.method == "POST" and request.data == b"%PDF-synthetic"
+    assert request.get_header("X-upsert") == "false"
+    assert send.call_args.kwargs["timeout"] == storage.TIMEOUT_SECONDS
+
+
+@pytest.mark.parametrize("status,body", [(409, b""), (400, b'{"statusCode":"409","error":"Duplicate"}')])
+def test_server_upload_retry_is_idempotent_after_lost_response(monkeypatch, status, body):
+    send = MagicMock(side_effect=HTTPError("https://example.test", status, "duplicate", {}, io.BytesIO(body)))
+    monkeypatch.setattr(storage, "urlopen", send)
+    storage.ResumePdfStorage("https://example.test", "sb_secret_test").upload_pdf(uuid4(), uuid4(), b"%PDF-test")
+    assert send.call_count == 1
+
+
+def test_server_upload_retries_transient_errors_without_logging_body(monkeypatch):
+    send = MagicMock(side_effect=[error(503), io.BytesIO(b'{"Key":"ok"}')])
+    monkeypatch.setattr(storage, "urlopen", send)
+    monkeypatch.setattr(storage.time, "sleep", lambda value: None)
+    storage.ResumePdfStorage("https://example.test", "sb_secret_test").upload_pdf(uuid4(), uuid4(), b"%PDF-test")
+    assert send.call_count == 2

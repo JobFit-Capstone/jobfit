@@ -15,7 +15,7 @@ provider, set the same values in its environment settings:
   access to shared job tables despite RLS. Keep it server-side.
 - `SUPABASE_URL`: the matching project's URL.
 - `SUPABASE_SERVICE_ROLE_KEY`: server-only Supabase service-role JWT or `sb_secret_`
-  key, required for resume deletion. Never put it in a `VITE_` variable. The backend
+  key, required for original-PDF uploads and resume deletion. Never put it in a `VITE_` variable. The backend
   verifies ownership, deletes the original PDF with bounded Storage retries, then
   commits the database deletion. Storage failure returns 503 and keeps the row for
   retry; a missing PDF is safe to delete again. Missing/public keys fail closed.
@@ -84,6 +84,25 @@ replace account-scoped policies. It was applied to the configured hosted project
 on November 19 after backing up settings, policy definitions and all six existing
 PDFs. Post-migration SQL and two-account Storage HTTP checks passed; see
 [release evidence](../testing/release-2026-11-19.md).
+
+The `20261125000000_resume_pdf_upload_guard.sql` migration is required for the
+server-controlled PDF upload flow. Deploy the backend endpoint first, apply this
+migration, then deploy the frontend. Browser writes to `resume-pdfs` are denied;
+older browser tabs must reload. Browser reads remain account-scoped. PDF writes
+now use authenticated `POST /api/resumes/{resume_id}/pdf` with the same 5 MiB
+complete-body limit. The PDF must match the saved resume's extracted text.
+
+The backend serializes PDF upload and deletion on the resume row. The Storage
+metadata trigger independently checks the owned parent using a compatible row
+lock, so late privileged uploads cannot attach to a deleted resume. Do not remove
+the trigger or browser-write restrictions while deploying these application
+changes. Existing objects are preserved; audit historical orphans separately
+through the Storage API, not by deleting Storage SQL metadata directly.
+
+The hosted acceptance script now requires `--api-base-url` as well as
+`--project-ref` and `--output-dir`; it tests the backend upload/delete flow and
+rejects a delayed upload after deletion. Run it only against the intended test
+project after deploying the migration and backend.
 
 To inventory actual policy metadata without changing the database:
 

@@ -165,7 +165,7 @@ export function useResumeEditor({ resumeId, userId, opened, targetJob, singlePag
       saveLastResume(userId, { id: uploaded.resume_id, filename: uploaded.filename ?? name })
       setSavedJson(JSON.stringify(content))
       try {
-        await storeResumePdf(userId, uploaded.resume_id, file)
+        await storeResumePdf(uploaded.resume_id, file)
         notify({ tone: 'success', content: `Saved "${name}" to your documents.`, link: { to: '/documents', label: 'View in Documents' } })
       } catch {
         notify({ tone: 'error', content: `Saved "${name}", but its PDF couldn't be stored for preview. Download it from here to keep a copy.` })

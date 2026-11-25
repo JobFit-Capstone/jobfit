@@ -126,7 +126,8 @@ In a second terminal:
 
 ```sh
 cd frontend
-npm install
+cp .env.example .env.local
+npm ci
 npm run dev
 ```
 
@@ -136,22 +137,67 @@ Apply timestamped migrations to a disposable local/staging database through the
 Supabase CLI; review hosted changes before applying them. Do not reset a hosted
 project. See [backend deployment](docs/deployment/backend.md).
 
+## Docker development setup
+
+The existing `docker-compose.yml` is a **development** configuration, with hot
+reload, a source bind mount, and published backend/database ports. It is not a
+production deployment manifest.
+
+Start Supabase Local first using the Supabase CLI (`supabase start`) from the
+repository root, then review its migrations. Copy the container template:
+
+```sh
+cp backend/.env.docker.example backend/.env.docker
+```
+
+Fill server credentials from your local Supabase settings; put only the public
+anon key in `frontend/.env.local`. Optional provider keys may remain empty. Then:
+
+```sh
+docker compose up --build backend
+```
+
+The container template uses Docker Desktop's `host.docker.internal` to reach
+Supabase on the host. Linux hosts need an equivalent host-gateway mapping or
+appropriate container networking. `SUPABASE_URL` also determines the accepted JWT
+issuer: confirm it matches your project's token issuer, and make the JWKS and
+Storage URLs reachable from the backend container before testing authentication.
+Placeholder credentials do not provide a working hosted database or real login.
+
+The `database-only` profile starts plain pgvector PostgreSQL for experiments; it
+does not supply the Supabase Auth/Storage services or their schema. Do not use it
+as a substitute for Supabase Local or a configured hosted project.
+
 ## Environment variables
 
 Backend (`backend/.env`, ignored by Git):
 
 ```dotenv
-DATABASE_URL=YOUR_SUPABASE_POSTGRES_CONNECTION_STRING
-SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-SUPABASE_JWKS_URL=https://YOUR_PROJECT.supabase.co/auth/v1/.well-known/jwks.json
+DATABASE_URL=postgresql://postgres:postgres@localhost:54322/postgres
+SUPABASE_URL=http://127.0.0.1:54321
+SUPABASE_JWKS_URL=http://127.0.0.1:54321/auth/v1/.well-known/jwks.json
+SUPABASE_SERVICE_ROLE_KEY=
 CORS_ORIGINS=["http://localhost:5173"]
 VOYAGE_API_KEY=
+VOYAGE_MODEL=voyage-4-lite
+EMBEDDING_DIM=1024
 ANTHROPIC_API_KEY=
+ANTHROPIC_MODEL=claude-opus-5-5
 JSEARCH_API_KEY=
 RECOMMENDATION_SEARCH_MODE=hnsw
 RECOMMENDATION_HNSW_EF_SEARCH=400
+TEST_DATABASE_URL=
 ```
 
+- `DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_JWKS_URL` are required to start
+  the API. Templates contain public local-development defaults, not hosted credentials.
+- `SUPABASE_SERVICE_ROLE_KEY` is required for server-side PDF deletion. Use the
+  matching project's service-role JWT or secret key only on the backend; missing
+  or public credentials fail closed. Other features can start without this key.
+- `EMBEDDING_DIM` must remain `1024` to match the database schema.
+- `TEST_DATABASE_URL` is test-only; export it in the test process environment when
+  running integration tests against a disposable, migrated loopback database.
+  The test suite does not load this setting from the backend `.env` file.
 - Voyage is required to create resume/job vectors. Without it, uploads and
   ingestion still save data but skip vectors. Indexed-job comparisons require a
   usable resume vector. Pasted descriptions remain analyzable with a 60/40
@@ -168,9 +214,21 @@ Frontend (`frontend/.env.local`, ignored by Git):
 
 ```dotenv
 VITE_API_BASE_URL=http://localhost:8000
-VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-VITE_SUPABASE_ANON_KEY=YOUR_PUBLIC_ANON_KEY
+VITE_SUPABASE_URL=http://127.0.0.1:54321
+VITE_SUPABASE_ANON_KEY=replace_with_local_supabase_anon_key
 ```
+
+The checked-in frontend key is a dummy placeholder: replace it with the public
+anon key from `supabase status` or your hosted project settings. Frontend values
+are public build-time configuration; rebuild after changing them.
+
+The extra environment references in `supabase/config.toml` belong to optional
+Supabase features: `OPENAI_API_KEY` (Studio AI),
+`SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN` (disabled Twilio),
+`SUPABASE_AUTH_EXTERNAL_APPLE_SECRET` (disabled Apple), and
+`S3_HOST`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` (experimental storage).
+They are not backend startup requirements; leave those features disabled unless
+you intentionally configure them.
 
 Enable Google sign-in and allowed redirect URLs in the matching Supabase project.
 Real secrets belong in local or hosting environment settings, not committed files.

@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     database_url: str
     supabase_url: str
     supabase_jwks_url: str
+    # Server-only key with Storage administration rights; never expose via VITE_.
+    supabase_service_role_key: SecretStr | None = None
     cors_origins: list[str] = ["http://localhost:5173"]
 
     voyage_api_key: SecretStr | None = None

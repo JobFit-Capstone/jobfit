@@ -41,6 +41,14 @@ class ResumeRepository:
     )
     return list(result.scalars().all())
 
+  async def lock_owned_resume(self, resume_id: UUID, user_id: UUID) -> Resume | None:
+    result = await self.db.execute(
+      select(Resume)
+      .where(Resume.id == resume_id, Resume.user_id == user_id)
+      .with_for_update()
+    )
+    return result.scalar_one_or_none()
+
   async def delete_resume(self, resume_id: UUID, user_id: UUID) -> bool:
     # resume_sections.resume_id is ON DELETE CASCADE, so the database removes the sections
     result = await self.db.execute(

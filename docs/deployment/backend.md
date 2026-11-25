@@ -14,6 +14,11 @@ provider, set the same values in its environment settings:
   transaction-pooler support has not been verified. The backend role needs
   access to shared job tables despite RLS. Keep it server-side.
 - `SUPABASE_URL`: the matching project's URL.
+- `SUPABASE_SERVICE_ROLE_KEY`: server-only Supabase service-role JWT or `sb_secret_`
+  key, required for resume deletion. Never put it in a `VITE_` variable. The backend
+  verifies ownership, deletes the original PDF with bounded Storage retries, then
+  commits the database deletion. Storage failure returns 503 and keeps the row for
+  retry; a missing PDF is safe to delete again. Missing/public keys fail closed.
 - `SUPABASE_JWKS_URL`: `<project-url>/auth/v1/.well-known/jwks.json`. Authentication
   expects Supabase ES256 signing keys, audience `authenticated`, expiration and
   a UUID subject. Issuer must exactly match `<SUPABASE_URL>/auth/v1` (the base URL
@@ -128,12 +133,16 @@ In the deployed frontend:
 4. Search cached jobs, then explicitly request live search if configured.
 5. In staging, test an unavailable provider/auth service and confirm the error
    notice and Retry behavior. Restore the service and confirm retry succeeds.
-6. Confirm an unapproved web origin is rejected by CORS.
+6. Delete an owned resume through the API and confirm both its PDF and database
+   row are gone. Simulate a Storage failure and confirm the row remains for retry.
+7. Confirm an unapproved web origin is rejected by CORS.
 
-Before exposing the API publicly, configure request-body limits and per-account
-request/provider quotas at the hosting/API layer. The route's bounded PDF read
-happens after multipart parsing; it is not an ingress body-size limit. These
-controls and a hosted deployment are not supplied by the current repository.
+Upload requests are capped at 5 MiB for the complete body, including multipart
+overhead, before multipart receives bytes; JWT validation precedes form parsing.
+The body-read deadline is 15 seconds. PDF parsing runs in a disposable process
+with a 10-second deadline and a 200,000-character extraction cap. Configure
+matching ingress limits and per-account request/provider quotas at the hosting
+layer as well; application quotas and hosted deployment are not supplied here.
 
 The local integration suite verifies persistence, vectors, upload rollback/retry,
 health, and cached search. It overrides authentication and mocks Voyage, so it

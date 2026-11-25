@@ -20,3 +20,4 @@ os.environ["SUPABASE_JWKS_URL"] = "https://example.supabase.co/auth/v1/.well-kno
 os.environ["VOYAGE_API_KEY"] = ""
 os.environ["JSEARCH_API_KEY"] = ""
 os.environ["ANTHROPIC_API_KEY"] = ""
+os.environ["SUPABASE_SERVICE_ROLE_KEY"] = ""

@@ -16,17 +16,3 @@ export async function loadResumePdf(userId: string, resumeId: string) {
   if (error) throw error
   return data.slice(0, data.size, 'application/pdf')
 }
-
-export async function removeResumePdf(userId: string, resumeId: string) {
-  const filename = `${resumeId}.pdf`
-  const { data, error } = await bucket.remove([`${userId}/${filename}`])
-  if (error) throw error
-  if (data.length > 0) return
-
-  // An empty result can mean the file was never stored or DELETE was denied by RLS.
-  const { data: files, error: listError } = await bucket.list(userId, { search: filename })
-  if (listError) throw listError
-  if (files.some((file) => file.name === filename)) {
-    throw new Error('The original PDF could not be deleted from storage.')
-  }
-}

@@ -7,7 +7,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from auth.dependencies import get_current_profile_id
-from repositories.resume_repository import resume_repository
+from repositories.resume_repository import resume_repository, function_scoped_resume_repository
+from libraries.resume_pdf_storage import resume_pdf_storage
 from routers.resume_router import router
 
 
@@ -18,6 +19,9 @@ def setup():
     rows = []
 
     class Repository:
+        async def lock_owned_resume(self, resume_id, user_id):
+            return SimpleNamespace(id=resume_id)
+
         async def delete_resume(self, resume_id, user_id):
             calls.append((resume_id, user_id))
             return False
@@ -30,6 +34,8 @@ def setup():
     app.include_router(router)
     app.dependency_overrides[get_current_profile_id] = lambda: profile_id
     app.dependency_overrides[resume_repository] = Repository
+    app.dependency_overrides[function_scoped_resume_repository] = Repository
+    app.dependency_overrides[resume_pdf_storage] = lambda: SimpleNamespace(delete_pdf=lambda *args: None)
     return app, profile_id, calls, rows
 
 

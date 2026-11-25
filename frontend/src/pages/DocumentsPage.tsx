@@ -7,7 +7,6 @@ import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
 import { useApi } from '../hooks/useApi'
 import { deleteResume, getResumes } from '../services/api'
 import { clearLastResume, loadLastResume } from '../services/lastResume'
-import { removeResumePdf } from '../services/resumeStorage'
 import { errorMessage } from '../utils/validation'
 
 export default function DocumentsPage() {
@@ -26,8 +25,6 @@ export default function DocumentsPage() {
     setFailure(null)
     setPreviewId((current) => current === id ? null : current)
     try {
-      // Keep the document available for retry if Storage rejects the deletion.
-      await removeResumePdf(userId, id)
       await deleteResume(id)
       if (loadLastResume(userId)?.id === id) clearLastResume(userId)
       setData((current) => current && { items: current.items.filter((item) => item.resume_id !== id) })

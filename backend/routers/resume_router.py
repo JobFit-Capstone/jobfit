@@ -5,6 +5,7 @@ from dtos.resume_dtos import ResumeListItem, ResumeListResponse, ResumeUploadRes
 from fastapi import APIRouter, Depends, HTTPException, Response, Request, status
 from repositories.resume_repository import ResumeRepository, resume_repository
 from services.resume_service import MAX_UPLOAD_BYTES, ResumeService, resume_service
+from services.resume_deletion_service import ResumeDeletionService, resume_deletion_service
 
 router = APIRouter(prefix="/api/resumes", tags=["resumes"])
 
@@ -61,8 +62,8 @@ async def _upload_file(file, profile_id, service):
 async def delete_resume(
     resume_id: UUID,
     profile_id: UUID = Depends(get_current_profile_id),
-    repository: ResumeRepository = Depends(resume_repository, scope="function"),
+    service: ResumeDeletionService = Depends(resume_deletion_service, scope="function"),
 ) -> Response:
     # A retry after a lost response or a concurrent delete is safe.
-    await repository.delete_resume(resume_id, profile_id)
+    await service.delete(resume_id, profile_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

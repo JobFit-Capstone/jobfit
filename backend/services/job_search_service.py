@@ -18,6 +18,7 @@ from repositories import job_search_repository as jobs
 from repositories import search_repository as cache
 from repositories.job_listing_repository import upsert_listing
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import DataError, IntegrityError
 
 log = logging.getLogger(__name__)
 FRESH_TTL = timedelta(hours=48)
@@ -98,9 +99,13 @@ def _fetch_and_store(
     db.commit()
 
     try:
-        listings = [
-            listing for listing in fetch(params) if _matches_filters(listing, params)
-        ]
+        listings = []
+        for listing in fetch(params):
+            try:
+                if _matches_filters(listing, params):
+                    listings.append(listing)
+            except (AttributeError, TypeError, ValueError, OverflowError):
+                log.warning("Skipping malformed live-search listing")
     except SearchRateLimited:
         cache.release_query(db, key, "failed", retry_seconds=3600)
         db.commit()
@@ -117,7 +122,12 @@ def _fetch_and_store(
     try:
         job_ids: list[Any] = []
         for listing in listings:
-            job_id = upsert_listing(db, listing).job_id
+            try:
+                with db.begin_nested():
+                    job_id = upsert_listing(db, listing).job_id
+            except (DataError, IntegrityError, KeyError, AttributeError, TypeError, ValueError, OverflowError) as exc:
+                log.warning("Skipping live-search listing type=%s", type(exc).__name__)
+                continue
             if job_id not in job_ids:
                 job_ids.append(job_id)
         if job_ids:
@@ -128,7 +138,7 @@ def _fetch_and_store(
                 embed_job_postings(db, job_ids)
             except VoyageEmbeddingError:
                 # Search results remain useful while vector generation is unavailable.
-                log.exception("Could not embed newly fetched job listings")
+                log.warning("Could not embed newly fetched job listings")
         cache.finish_query(db, key, job_ids)
         db.commit()
     except Exception:

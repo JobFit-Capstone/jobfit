@@ -17,6 +17,20 @@ from services.job_embedding_service import embed_job_postings
 from sqlalchemy import or_, select
 
 
+def pending_jobs_statement(limit: int):
+    """Missing and invalidated hashes are retried without replacing job identities."""
+    return (
+        select(Job.id)
+        .outerjoin(Embedding, Embedding.job_id == Job.id)
+        .where(
+            Job.user_id.is_(None), Job.is_active.is_(True),
+            or_(Embedding.id.is_(None), Embedding.model != settings.voyage_model,
+                Embedding.content_hash.is_(None)),
+        )
+        .order_by(Job.first_seen_at, Job.id).limit(limit)
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=1000)
@@ -29,21 +43,7 @@ def main() -> None:
     try:
         session_factory = make_session_factory(engine)
         with session_factory.begin() as session:
-            stmt = (
-                select(Job.id)
-                .outerjoin(Embedding, Embedding.job_id == Job.id)
-                .where(
-                    Job.user_id.is_(None),
-                    Job.is_active.is_(True),
-                    or_(
-                        Embedding.id.is_(None),
-                        Embedding.model != settings.voyage_model,
-                        Embedding.content_hash.is_(None),
-                    ),
-                )
-                .order_by(Job.first_seen_at, Job.id)
-                .limit(args.limit)
-            )
+            stmt = pending_jobs_statement(args.limit)
             job_ids = list(session.scalars(stmt))
             embedded = embed_job_postings(session, job_ids)
         logging.info("backfill: selected=%d embedded=%d", len(job_ids), embedded)

@@ -139,6 +139,12 @@ def upsert_listing(db: Session, listing: dict[str, Any]) -> ListingUpsert:
     Cross-source merging is exact canonical-URL matching only. A weak title /
     company / location fingerprint is intentionally not treated as identity.
     """
+    for field in ("source", "external_id", "title", "apply_url"):
+        if not isinstance(listing.get(field), str) or not listing[field].strip():
+            raise ValueError("Listing identity and title must be nonempty strings")
+    description = listing.get("description_text", listing.get("description", ""))
+    if description is not None and not isinstance(description, str):
+        raise ValueError("Listing description must be text")
     source = listing["source"]
     external_id = str(listing["external_id"])
     company_slug = listing.get("source_company_slug") or listing.get("company_slug") or "unknown"
@@ -207,6 +213,11 @@ def upsert_listing(db: Session, listing: dict[str, Any]) -> ListingUpsert:
         changed = old_content_hash != values["content_hash"]
         if source == canonical_source or source_priority(source) > source_priority(canonical_source):
             _update_job(db, job_id, values)
+            if changed:
+                # Keep the old vector inaccessible to matching and eligible for
+                # backfill even if provider calls fail or embeddings are disabled.
+                db.execute(text("UPDATE embeddings SET content_hash = NULL WHERE job_id = :id"),
+                           {"id": job_id})
         else:
             db.execute(
                 text("update jobs set is_active = true, last_seen_at = now() where id = :id"),

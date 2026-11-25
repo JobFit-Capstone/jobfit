@@ -22,7 +22,6 @@ from libraries.jobs.providers.base import BoardNotFound, JobProvider
 from libraries.jobs.providers.greenhouse import GreenhouseProvider
 from libraries.jobs.providers.lever import LeverProvider
 from libraries.jobs.schemas import NormalizedJob
-from pydantic import ValidationError
 
 log = logging.getLogger(__name__)
 SEED_PATH = Path(__file__).parents[1] / "libraries" / "jobs" / "seed_companies.csv"
@@ -83,8 +82,8 @@ def ingest(
             log.warning("%s: not found (bad token or moved ATS)", label)
             report.failed_boards.append(label)
             continue
-        except Exception:  # network/HTTP errors: one bad board shouldn't stop the run
-            log.exception("%s: fetch failed", label)
+        except Exception as exc:  # network/HTTP errors: one bad board shouldn't stop the run
+            log.warning("%s: fetch failed type=%s", label, type(exc).__name__)
             report.failed_boards.append(label)
             continue
 
@@ -95,7 +94,7 @@ def ingest(
                 jobs.append(
                     normalize(company.ats, raw, company.token, company.company_name)
                 )
-            except (KeyError, TypeError, ValidationError):
+            except (KeyError, AttributeError, TypeError, ValueError, OverflowError, OSError):
                 raw_id = raw.get("id") if isinstance(raw, dict) else None
                 log.warning("%s: skipping malformed job %r", label, raw_id)
                 skipped += 1
@@ -109,7 +108,12 @@ def ingest(
         elif jobs:
             # Partial snapshots (some listings failed to normalize) must not
             # deactivate the jobs that were merely omitted.
-            sink(jobs, complete=(skipped == 0))
+            try:
+                sink(jobs, complete=(skipped == 0))
+            except Exception as exc:
+                log.warning("%s: persistence failed type=%s", label, type(exc).__name__)
+                report.failed_boards.append(label)
+                continue
 
         report.boards_ok += 1
         report.jobs_normalized += len(jobs)

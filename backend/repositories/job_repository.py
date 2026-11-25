@@ -7,6 +7,7 @@ touched or exposed here.
 """
 
 import uuid
+import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -18,6 +19,9 @@ from repositories.job_listing_repository import (
 )
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, contains_eager, joinedload
+from sqlalchemy.exc import DataError, IntegrityError
+
+log = logging.getLogger(__name__)
 
 def _escape_like(text: str) -> str:
     """Escape LIKE wildcards so user input is matched literally."""
@@ -31,6 +35,7 @@ class UpsertResult:
     unchanged: int = 0
     deactivated: int = 0
     reactivated: int = 0
+    skipped: int = 0
     # Jobs whose text is new/different: these need (re)embedding later.
     needs_embedding: list[uuid.UUID] = field(default_factory=list)
 
@@ -56,6 +61,7 @@ def upsert_jobs(
 
     for (source, slug), batch in groups.items():
         seen: set[str] = set()
+        failed = False
         for nj in batch:
             listing = {
                 "source": nj.source,
@@ -78,7 +84,14 @@ def upsert_jobs(
                 "updated_at": nj.updated_at,
                 "content_hash": nj.content_hash,
             }
-            upserted = upsert_listing(session, listing)
+            try:
+                with session.begin_nested():
+                    upserted = upsert_listing(session, listing)
+            except (DataError, IntegrityError, ValueError, TypeError, AttributeError, OverflowError) as exc:
+                log.warning("Skipping listing external_id=%s type=%s", nj.source_job_id, type(exc).__name__)
+                result.skipped += 1
+                failed = True
+                continue
             seen.add(nj.source_job_id)
             result.created += int(upserted.created)
             result.content_changed += int(upserted.content_changed and not upserted.created)
@@ -88,7 +101,7 @@ def upsert_jobs(
             else:
                 result.unchanged += 1
 
-        if deactivate_missing:
+        if deactivate_missing and not failed:
             result.deactivated += deactivate_missing_listings(
                 session, source, slug, seen
             )

@@ -12,4 +12,4 @@ class AshbyProvider:
             f"{quote(board_token)}?includeCompensation=true"
         )
         jobs = get_json(url).get("jobs", [])
-        return [j for j in jobs if j.get("isListed", True)]
+        return [j for j in jobs if not isinstance(j, dict) or j.get("isListed", True)]

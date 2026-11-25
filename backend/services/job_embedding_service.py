@@ -13,6 +13,7 @@ from models.job import Job
 from repositories.embedding_repository import JobEmbeddingRepository
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.exc import DataError, IntegrityError
 
 log = logging.getLogger(__name__)
 BATCH_SIZE = 32
@@ -49,27 +50,43 @@ class JobEmbeddingService:
             vector = existing.get(job.id)
             if vector and vector.model == settings.voyage_model and vector.content_hash == digest:
                 continue
+            if vector is not None:
+                vector.content_hash = None
             pending.append((job, text, digest))
 
         written = 0
-        try:
-            for start in range(0, len(pending), BATCH_SIZE):
-                batch = pending[start : start + BATCH_SIZE]
-                vectors = voyage_client.embed_texts(
-                    [text for _, text, _ in batch], input_type="document"
-                )
-                for (job, _, digest), vector in zip(batch, vectors, strict=True):
-                    self.repository.upsert_job(
-                        job_id=job.id,
-                        model=settings.voyage_model,
-                        content_hash=digest,
-                        vector=vector,
-                    )
-                    written += 1
-        except VoyageEmbeddingError:
-            log.exception("Voyage job embedding request failed")
-            raise
+        for start in range(0, len(pending), BATCH_SIZE):
+            for job, digest, vector in self._embed_batch(pending[start : start + BATCH_SIZE]):
+                try:
+                    with self.repository.db.begin_nested():
+                        self.repository.upsert_job(
+                            job_id=job.id, model=settings.voyage_model,
+                            content_hash=digest, vector=vector,
+                        )
+                except (DataError, IntegrityError) as exc:
+                    log.warning("Skipping job vector job_id=%s type=%s", job.id, type(exc).__name__)
+                    continue
+                written += 1
         return written
+
+    def _embed_batch(self, batch):
+        try:
+            vectors = voyage_client.embed_texts(
+                [text for _, text, _ in batch], input_type="document"
+            )
+        except VoyageEmbeddingError as exc:
+            # Invalid input is isolated by bisection. Do not amplify a provider
+            # outage or a rate limit with per-record retry storms.
+            if exc.status_code in {400, 413, 422} and len(batch) > 1:
+                middle = len(batch) // 2
+                yield from self._embed_batch(batch[:middle])
+                yield from self._embed_batch(batch[middle:])
+            else:
+                log.warning("Embedding batch deferred jobs=%d status=%s retryable=%s",
+                            len(batch), exc.status_code, exc.retryable)
+            return
+        for (job, _, digest), vector in zip(batch, vectors, strict=True):
+            yield job, digest, vector
 
 
 def embed_job_postings(db: Session, job_ids: list[UUID]) -> int:

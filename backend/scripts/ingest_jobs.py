@@ -35,7 +35,7 @@ def make_database_sink(session_factory):
                     logging.info("database: embedded=%d jobs", embedded)
                 except VoyageEmbeddingError:
                     # Keep successfully ingested listings if Voyage is unavailable.
-                    logging.exception("job embeddings skipped after provider failure")
+                    logging.warning("job embeddings skipped after provider failure")
         logging.info(
             "database: created=%d changed=%d unchanged=%d deactivated=%d",
             result.created,

@@ -124,3 +124,26 @@ def test_unknown_ats_is_reported_as_failed():
 
     assert report.failed_boards == ["workday/acme"]
     assert sink.calls == []
+
+
+def test_real_greenhouse_malformed_titles_and_dates_preserve_valid_siblings(monkeypatch):
+    from libraries.jobs.normalizer import normalize
+    monkeypatch.setattr(svc, "normalize", normalize)
+    good = {"id": 1, "title": "Engineer", "absolute_url": "https://example.test/1"}
+    report, sink = run({"acme": [good, {**good, "id": 2, "title": None},
+                                 {**good, "id": 3, "first_published": 42},
+                                 {**good, "id": 4}]})
+    jobs, complete = sink.calls[0]
+    assert [job.source_job_id for job in jobs] == ["1", "4"]
+    assert not complete and report.jobs_skipped == 2
+
+
+def test_failed_persistence_does_not_abort_other_boards():
+    saved = []
+    def sink(jobs, *, complete):
+        if jobs[0].source_job_id == "1":
+            raise ValueError("bad board write")
+        saved.extend(jobs)
+    report, _ = run({"bad": [{"id": 1}], "good": [{"id": 2}]}, sink=sink)
+    assert report.failed_boards == ["greenhouse/bad"]
+    assert [job.source_job_id for job in saved] == ["2"]

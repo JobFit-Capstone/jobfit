@@ -104,6 +104,14 @@ The hosted acceptance script now requires `--api-base-url` as well as
 rejects a delayed upload after deletion. Run it only against the intended test
 project after deploying the migration and backend.
 
+Job backfill (`python -m scripts.embed_jobs --limit 1000` from `backend/`) compares
+each active shared job's current embedding input hash and model with its stored
+vector metadata, including legacy non-null hashes. It scans in 200-row keyset
+pages and loads no vector payloads during selection. `--limit` bounds selected
+embedding attempts; finding them may require scanning more already-current jobs.
+Run with `VOYAGE_API_KEY` configured to replace stale vectors. Matching job and
+resume IDs and existing match history are preserved.
+
 To inventory actual policy metadata without changing the database:
 
 ```bash

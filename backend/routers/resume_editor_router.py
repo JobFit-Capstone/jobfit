@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Response, UploadFile
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import StreamingResponse
 
 from auth.dependencies import get_current_profile_id
@@ -20,12 +20,19 @@ async def open_editor(
     resume_id: UUID,
     # The original PDF from Storage, when the client has it. Its layout gives
     # better structure than the text saved at upload.
-    file: UploadFile | None = File(None),
+    request: Request,
     profile_id: UUID = Depends(get_current_profile_id),
     service: ResumeEditorService = Depends(resume_editor_service),
 ) -> EditorDocumentResponse:
-    # Read at most one byte over the limit; the service returns the 413.
-    contents = await file.read(MAX_UPLOAD_BYTES + 1) if file is not None else None
+    from libraries.uploads import pdf_upload
+
+    file = await pdf_upload(request, required=False)
+    # Authentication dependencies have completed before multipart parsing.
+    try:
+        contents = await file.read(MAX_UPLOAD_BYTES + 1) if file is not None else None
+    finally:
+        if file is not None:
+            await file.close()
     return await service.load_document(profile_id, resume_id, contents)
 
 

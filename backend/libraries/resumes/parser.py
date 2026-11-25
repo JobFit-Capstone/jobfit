@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import pymupdf
 
 MAX_PAGES = 10
+MAX_EXTRACTED_CHARACTERS = 200_000
 
 
 class PDFParseError(Exception):
@@ -46,7 +47,14 @@ def extract_text(pdf_bytes: bytes) -> ParsedResume:
             raise PDFParseError(f"PDF has more than {MAX_PAGES} pages.")
         # Expand ligatures ("ﬃ" -> "ffi") so keywords like "efficient" match.
         flags = pymupdf.TEXTFLAGS_TEXT & ~pymupdf.TEXT_PRESERVE_LIGATURES
-        pages = [_clean(page.get_text("text", sort=True, flags=flags)) for page in doc]
+        pages = []
+        characters = 0
+        for page in doc:
+            text = page.get_text("text", sort=True, flags=flags)
+            characters += len(text)
+            if characters > MAX_EXTRACTED_CHARACTERS:
+                raise PDFParseError("PDF contains too much extracted text.")
+            pages.append(_clean(text))
         page_count = doc.page_count
 
     text = "\n\n".join(p for p in pages if p)

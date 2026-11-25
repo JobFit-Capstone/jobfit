@@ -5,6 +5,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from dtos.resume_dtos import ParsedResume, ResumeUploadResponse
 from libraries.resumes import parser
+from libraries.resumes.pdf_worker import run_pdf_task
 from libraries.resumes.feedback import resume_feedback
 from libraries.resumes.sections import parse_projects, parse_skills, split_sections
 from models.resume import Resume
@@ -69,7 +70,7 @@ class ResumeService:
 
         try:
             # PyMuPDF is synchronous and CPU-bound, so keep it off the event loop.
-            parsed = await run_in_threadpool(parser.extract_text, contents)
+            parsed = await run_in_threadpool(run_pdf_task, parser.extract_text, contents)
         except parser.PDFParseError as exc:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

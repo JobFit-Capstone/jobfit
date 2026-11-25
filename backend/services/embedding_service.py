@@ -48,7 +48,7 @@ class ResumeEmbeddingService:
         try:
             vector = await run_in_threadpool(voyage_client.embed_resume, text)
         except VoyageEmbeddingError as exc:
-            log.exception("Voyage resume embedding request failed")
+            log.warning("Voyage resume embedding request failed type=%s", type(exc).__name__)
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Resume embedding is temporarily unavailable. Please retry.",

@@ -398,7 +398,8 @@ class ResumeEditAgent:
                             pending = event.content_block
                     response = await stream.get_final_message()
             except anthropic.APIError as exc:
-                logger.warning("Resume editor request failed: %s", exc)
+                logger.warning("Resume editor request failed type=%s status=%s",
+                               type(exc).__name__, getattr(exc, "status_code", None))
                 yield {"type": "error", "message": _api_error_message(exc)}
                 yield finish()
                 return

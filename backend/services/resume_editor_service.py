@@ -18,6 +18,7 @@ from libraries.resumes.document_import import (
 )
 from libraries.resumes.document_render import SinglePageOverflow, render_pdf
 from libraries.resumes.parser import PDFParseError
+from libraries.resumes.pdf_worker import PDFTimeoutError, run_pdf_task
 from models.resume import Resume
 from repositories.resume_repository import ResumeRepository, function_scoped_resume_repository
 from repositories.target_job_repository import TargetJobRepository, target_job_repository
@@ -59,9 +60,11 @@ class ResumeEditorService:
             if pdf and pdf.startswith(b"%PDF-"):
                 try:
                     # PyMuPDF is synchronous and CPU-bound, so keep it off the event loop.
-                    document, source_page_count = await run_in_threadpool(document_with_page_count_from_pdf, pdf)
+                    document, source_page_count = await run_in_threadpool(run_pdf_task, document_with_page_count_from_pdf, pdf)
                     source = "pdf"
-                except PDFParseError:
+                except PDFParseError as exc:
+                    if isinstance(exc, PDFTimeoutError):
+                        raise HTTPException(422, str(exc)) from None
                     document = None  # Fall back to the text saved at upload.
             if document is None:
                 document = document_from_text(resume.raw_text)

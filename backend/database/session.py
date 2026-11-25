@@ -27,7 +27,7 @@ def _database_url_for_driver(driver: str, url: str | None = None) -> str:
 def make_engine(url: str | None = None) -> Engine:
     """Create a synchronous psycopg engine for job ingestion and queries."""
     return create_engine(
-        _database_url_for_driver("psycopg", url), pool_pre_ping=True
+        _database_url_for_driver("psycopg", url), pool_pre_ping=True, hide_parameters=True
     )
 
 
@@ -39,7 +39,7 @@ sync_engine = make_engine()
 SyncSessionLocal = make_session_factory(sync_engine)
 
 async_engine = create_async_engine(
-    _database_url_for_driver("asyncpg"), pool_pre_ping=True
+    _database_url_for_driver("asyncpg"), pool_pre_ping=True, hide_parameters=True
 )
 AsyncSessionLocal = async_sessionmaker(async_engine, expire_on_commit=False)
 

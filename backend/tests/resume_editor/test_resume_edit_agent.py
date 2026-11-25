@@ -73,6 +73,18 @@ def run(agent, document, message="Clean it up", history=(), jobs=()):
     return asyncio.run(collect())
 
 
+def test_provider_error_logging_excludes_response_body(sample_document, caplog):
+    pii = "PRIVATE RESUME pii@example.test 555-123-4567"
+    error = anthropic.BadRequestError(pii, response=httpx.Response(
+        400, request=httpx.Request("POST", "https://example.test")), body={"error": pii})
+    client = FakeClient(([], None, error))
+    events = run(ResumeEditAgent(client, "test"), sample_document)
+    assert any(event["type"] == "error" for event in events)
+    assert pii not in caplog.text
+    assert "status=400" in caplog.text
+    assert all(record.exc_info is None for record in caplog.records)
+
+
 def test_edits_stream_as_each_tool_call_completes(sample_document):
     client = FakeClient(
         response(

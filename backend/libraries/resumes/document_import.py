@@ -9,6 +9,7 @@ import statistics
 from dataclasses import dataclass, field
 
 import pymupdf
+from libraries.resumes.parser import MAX_EXTRACTED_CHARACTERS
 
 from dtos.resume_editor_dtos import (
     MAX_BLOCK_TEXT,
@@ -111,6 +112,7 @@ def _read_pdf(pdf_bytes: bytes) -> tuple[list[Line], int]:
         raise PDFParseError("Could not open file as a PDF") from exc
 
     lines: list[Line] = []
+    characters = 0
     with doc:
         if doc.needs_pass:
             raise EncryptedPDFError("PDF is protected.")
@@ -119,7 +121,11 @@ def _read_pdf(pdf_bytes: bytes) -> tuple[list[Line], int]:
             raise PDFParseError(f"PDF has more than {MAX_PAGES} pages.")
         for page_number, page in enumerate(doc):
             width = page.rect.width
-            for row in _rows(_pieces(page)):
+            pieces = _pieces(page)
+            characters += sum(len(piece.text) for piece in pieces)
+            if characters > MAX_EXTRACTED_CHARACTERS:
+                raise DocumentTooLargeError("PDF contains too much extracted text.")
+            for row in _rows(pieces):
                 # Text that starts right of center after a gap begins a right-aligned column.
                 split = next(
                     (i for i in range(1, len(row))

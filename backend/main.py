@@ -1,4 +1,6 @@
-from fastapi import FastAPI
+import logging
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -7,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from config.settings import settings
 from database.session import sync_engine
 from libraries.request_timing import RecommendationTimingMiddleware
+from libraries.uploads import UploadBoundaryMiddleware
 from routers.resume_router import router as resumes_router
 from routers.resume_editor_router import router as resume_editor_router
 from routers.job_router import router as jobs_router
@@ -20,6 +23,7 @@ app = FastAPI(
     version="0.1.0",
 )
 
+app.add_middleware(UploadBoundaryMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -27,6 +31,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.add_middleware(RecommendationTimingMiddleware)
+
+
+@app.exception_handler(SQLAlchemyError)
+async def database_error_handler(request: Request, exc: SQLAlchemyError):
+    # Driver errors can contain failing-row values even with hide_parameters.
+    logging.getLogger(__name__).error("Database request failed type=%s", type(exc).__name__)
+    return JSONResponse({"detail": "Database operation failed."}, status_code=500)
 
 app.include_router(resumes_router)
 app.include_router(resume_editor_router)

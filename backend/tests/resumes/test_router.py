@@ -18,6 +18,7 @@ from repositories.resume_skills_repository import resume_skills_repository
 from repositories.skills_repository import skill_repository
 from routers.resume_router import router
 from services.embedding_service import resume_embedding_service
+from libraries.uploads import UploadBoundaryMiddleware
 
 URL = "/api/resumes/upload"
 PROFILE_ID = uuid4()
@@ -101,6 +102,7 @@ def embedding_service():
 @pytest.fixture
 def app(resume_repo, sections_repo, skill_repo, resume_skills_repo, embedding_service) -> FastAPI:
     test_app = FastAPI()
+    test_app.add_middleware(UploadBoundaryMiddleware)
     test_app.include_router(router)
     test_app.dependency_overrides[get_current_profile_id] = lambda: PROFILE_ID
     test_app.dependency_overrides[profile_repository] = FakeProfileRepository
@@ -222,3 +224,41 @@ def test_upload_can_retry_after_embedding_failure(upload, sample_pdf, embedding_
     ]
     assert upload(sample_pdf).status_code == 503
     assert upload(sample_pdf).status_code == 200
+
+
+def test_unauthenticated_upload_never_parses_or_spools(app, monkeypatch):
+    from starlette.formparsers import MultiPartParser
+
+    del app.dependency_overrides[get_current_profile_id]
+    def unexpected(*args, **kwargs):
+        raise AssertionError("Multipart must not be parsed")
+    monkeypatch.setattr(MultiPartParser, "parse", unexpected)
+    client = TestClient(app)
+    assert client.post(URL, content=b"", headers={"Content-Length": str(6 * 1024 * 1024)}).status_code == 413
+    assert client.post(URL, content=iter([b"x" * (6 * 1024 * 1024)]),
+                       headers={"Content-Type": "multipart/form-data; boundary=test"}).status_code == 401
+
+
+@pytest.mark.parametrize("declared_length", [None, "1"])
+def test_streamed_oversize_upload_never_reaches_multipart_data(app, monkeypatch, declared_length):
+    from starlette.formparsers import MultiPartParser
+
+    def unexpected(*args):
+        raise AssertionError("Oversize bytes reached multipart")
+    monkeypatch.setattr(MultiPartParser, "on_part_data", unexpected)
+    headers = {"Content-Type": "multipart/form-data; boundary=test"}
+    if declared_length:
+        headers["Content-Length"] = declared_length
+    response = TestClient(app).post(URL, content=iter([b"x" * (6 * 1024 * 1024)]), headers=headers)
+    assert response.status_code == 413
+
+
+def test_parse_timeout_returns_clean_422(upload, sample_pdf, monkeypatch, resume_repo):
+    from libraries.resumes.pdf_worker import PDFTimeoutError
+    def timed_out(*args):
+        raise PDFTimeoutError("PDF processing timed out.")
+    monkeypatch.setattr("services.resume_service.run_pdf_task", timed_out)
+    response = upload(sample_pdf)
+    assert response.status_code == 422
+    assert response.json()["detail"] == "PDF processing timed out."
+    assert resume_repo.resumes == []

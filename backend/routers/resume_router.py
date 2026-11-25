@@ -2,7 +2,7 @@ from uuid import UUID
 
 from auth.dependencies import get_current_profile_id
 from dtos.resume_dtos import ResumeListItem, ResumeListResponse, ResumeUploadResponse
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Response, Request, status
 from repositories.resume_repository import ResumeRepository, resume_repository
 from services.resume_service import MAX_UPLOAD_BYTES, ResumeService, resume_service
 
@@ -31,10 +31,20 @@ async def list_resumes(
     status_code=status.HTTP_200_OK,
 )
 async def upload_resume(
-    file: UploadFile = File(...),
+    request: Request,
     profile_id: UUID = Depends(get_current_profile_id),
     service: ResumeService = Depends(resume_service),
 ) -> ResumeUploadResponse:
+    from libraries.uploads import pdf_upload
+
+    file = await pdf_upload(request, required=True)
+    try:
+        return await _upload_file(file, profile_id, service)
+    finally:
+        await file.close()
+
+
+async def _upload_file(file, profile_id, service):
     if file.content_type != "application/pdf":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

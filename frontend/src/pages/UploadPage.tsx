@@ -5,26 +5,17 @@ import { ErrorMessage, SLOW_SERVER_MESSAGE } from '../components/StatusMessage'
 import { useSlowRequest } from '../hooks/useSlowRequest'
 import { useAuth } from '../context/AuthContext'
 import { uploadResume } from '../services/api'
+import { pdfRejectionReason } from '../services/pdfUpload'
 import { storeResumePdf } from '../services/resumeStorage'
 import { saveLastResume } from '../services/lastResume'
 import type { ResumeUploadResponse } from '../types/api'
 import { errorMessage } from '../utils/validation'
 
-const MAX_BYTES = 5 * 1024 * 1024
-
 type Status = 'idle' | 'selected' | 'uploading' | 'success' | 'error'
 
 function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-function rejectionReason(file: File): string | null {
-  const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
-  if (!isPdf) return `"${file.name}" isn't a PDF. Only PDF files are supported.`
-  if (file.size > MAX_BYTES) return `This file is ${formatSize(file.size)}. The limit is 5 MB.`
-  if (file.size === 0) return 'This file is empty.'
-  return null
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`
 }
 
 export default function UploadPage() {
@@ -32,6 +23,7 @@ export default function UploadPage() {
   const [params] = useSearchParams()
   const jobId = params.get('job')
   const inputRef = useRef<HTMLInputElement>(null)
+  const selectionVersion = useRef(0)
   const [status, setStatus] = useState<Status>('idle')
   const [file, setFile] = useState<File | null>(null)
   const [rejection, setRejection] = useState<string | null>(null)
@@ -43,23 +35,27 @@ export default function UploadPage() {
   const [pdfError, setPdfError] = useState(false)
   const slow = useSlowRequest(status === 'uploading')
 
-  function selectFiles(files: FileList | null) {
+  async function selectFiles(files: FileList | null) {
+    const version = ++selectionVersion.current
     if (!files || files.length === 0) return
     if (files.length > 1) {
       setRejection('Drop one file at a time.')
       return
     }
-    const reason = rejectionReason(files[0])
+    const file = files[0]
+    const reason = await pdfRejectionReason(file)
+    if (version !== selectionVersion.current) return
     if (reason) {
       setRejection(reason)
       return
     }
     setRejection(null)
-    setFile(files[0])
+    setFile(file)
     setStatus('selected')
   }
 
   function reset() {
+    selectionVersion.current += 1
     setPdfError(false)
     setFile(null)
     setResult(null)
@@ -103,11 +99,11 @@ export default function UploadPage() {
   function handleDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault()
     setDragging(false)
-    selectFiles(event.dataTransfer.files)
+    void selectFiles(event.dataTransfer.files)
   }
 
   function handleInputChange(event: ChangeEvent<HTMLInputElement>) {
-    selectFiles(event.target.files)
+    void selectFiles(event.target.files)
     event.target.value = ''
   }
 
@@ -155,7 +151,7 @@ export default function UploadPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Upload your resume</h1>
-        <p className="mt-1 text-gray-600">Upload your resume as a PDF, up to 5 MB.</p>
+        <p className="mt-1 text-gray-600">Upload a PDF that fits within the 5 MiB upload limit.</p>
       </div>
 
       {(status === 'idle' || status === 'selected') && (

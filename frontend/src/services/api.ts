@@ -1,7 +1,4 @@
-import { mockAnalysis } from '../mocks/analysis'
-import { mockResume } from '../mocks/resume'
 import type {
-  AnalysisResponse,
   AnalysisDetail,
   AnalysisHistoryItem,
   JobDetail,
@@ -12,18 +9,12 @@ import type {
   Profile,
   ProfileUpdate,
   ResumeListResponse,
-  ResumeResponse,
   ResumeUploadResponse,
 } from '../types/api'
 import type { EditorChatRequest, EditorDocumentResponse, EditorEvent, ResumeDocument } from '../types/editor'
 import { supabase } from './supabase'
 import { createSingleFlight } from './inFlight'
-
-// Keep fixtures for API areas that do not have backend routes yet.
-export const USE_MOCKS = true
-
-// Simulated latency for mock responses, so loading states are visible.
-const MOCK_DELAY_MS = 700
+import { preparePdfUpload } from './pdfUpload'
 
 // Use the local FastAPI port during development unless an API URL is configured.
 const API_BASE_URL =
@@ -93,17 +84,18 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return perform()
 }
 
-function mock<T>(data: T, delayMs = MOCK_DELAY_MS): Promise<T> {
-  return new Promise((resolve) => setTimeout(() => resolve(structuredClone(data)), delayMs))
-}
-
 // fetch can't report upload progress, so file uploads use XMLHttpRequest.
-async function uploadWithProgress<T>(path: string, form: FormData, onProgress: (percent: number) => void): Promise<T> {
+async function uploadWithProgress<T>(
+  path: string,
+  upload: { body: Blob; contentType: string },
+  onProgress: (percent: number) => void,
+): Promise<T> {
   const token = await getAccessToken()
 
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `${API_BASE_URL}${path}`)
+    xhr.setRequestHeader('Content-Type', upload.contentType)
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
 
     xhr.upload.onprogress = (event) => {
@@ -116,18 +108,13 @@ async function uploadWithProgress<T>(path: string, form: FormData, onProgress: (
     }
     xhr.onerror = () => reject(new ApiError(0, 'Could not reach the server. Check your connection and try again.', null))
 
-    xhr.send(form)
+    xhr.send(upload.body)
   })
 }
 
-// Resume upload always calls FastAPI; USE_MOCKS only applies to endpoints without backend routes.
-export function uploadResume(file: File, onProgress: (percent: number) => void): Promise<ResumeUploadResponse> {
-  const form = new FormData()
-  const pdfFile = file.type === 'application/pdf'
-    ? file
-    : new File([file], file.name, { type: 'application/pdf' })
-  form.append('file', pdfFile, file.name)
-  return uploadWithProgress<ResumeUploadResponse>('/api/resumes/upload', form, onProgress)
+export async function uploadResume(file: File, onProgress: (percent: number) => void): Promise<ResumeUploadResponse> {
+  const upload = await preparePdfUpload(file, file.name)
+  return uploadWithProgress<ResumeUploadResponse>('/api/resumes/upload', upload, onProgress)
 }
 
 export function getJobSkillOverlap(jobId: string, resumeId?: string): Promise<JobSkillOverlap | null> {
@@ -156,18 +143,8 @@ export function searchJobs(params: JobSearchParams): Promise<JobSearchResponse> 
   return request<JobSearchResponse>(`/api/jobs/search?${query.toString()}`)
 }
 
-export function getResume(id: string): Promise<ResumeResponse> {
-  if (USE_MOCKS) return mock(mockResume)
-  return request<ResumeResponse>(`/api/resumes/${id}`)
-}
-
 export function getResumes(): Promise<ResumeListResponse> {
   return request<ResumeListResponse>('/api/resumes')
-}
-
-export function getAnalysis(id: string): Promise<AnalysisResponse> {
-  if (USE_MOCKS) return mock(mockAnalysis)
-  return request<AnalysisResponse>(`/api/analyses/${id}`)
 }
 
 export const getProfile = () => request<Profile>('/api/profile')
@@ -205,12 +182,12 @@ export function deleteResume(id: string) {
 
 // The original PDF gives the editor better structure; without it the backend
 // falls back to the text saved at upload.
-export function openResumeEditor(resumeId: string, pdf: Blob | null): Promise<EditorDocumentResponse> {
-  const form = new FormData()
-  if (pdf) form.append('file', pdf, 'resume.pdf')
+export async function openResumeEditor(resumeId: string, pdf: Blob | null): Promise<EditorDocumentResponse> {
+  const upload = pdf ? await preparePdfUpload(pdf, 'resume.pdf') : null
   return request<EditorDocumentResponse>(`/api/resumes/${encodeURIComponent(resumeId)}/editor`, {
     method: 'POST',
-    body: form,
+    headers: upload ? { 'Content-Type': upload.contentType } : undefined,
+    body: upload?.body ?? new FormData(),
   })
 }
 

@@ -10,6 +10,21 @@ MAX_BODY_BYTES = 5 * 1024 * 1024
 UPLOAD_TIMEOUT_SECONDS = 15
 
 
+def pdf_upload_openapi(*, required: bool) -> dict:
+    # Documentation only: adding a File dependency would parse before auth.
+    schema = {
+        "type": "object",
+        "properties": {"file": {"type": "string", "format": "binary"}},
+    }
+    if required:
+        schema["required"] = ["file"]
+    return {"requestBody": {
+        "required": required,
+        "description": "PDF upload; the complete multipart body must fit within 5 MiB.",
+        "content": {"multipart/form-data": {"schema": schema}},
+    }}
+
+
 class UploadBoundaryMiddleware:
     def __init__(self, app):
         self.app = app

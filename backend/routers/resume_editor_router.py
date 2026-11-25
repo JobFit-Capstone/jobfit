@@ -11,11 +11,12 @@ from dtos.resume_editor_dtos import (
 )
 from services.resume_editor_service import ResumeEditorService, resume_editor_service
 from services.resume_service import MAX_UPLOAD_BYTES
+from libraries.uploads import pdf_upload_openapi
 
 router = APIRouter(prefix="/api/resumes/{resume_id}/editor", tags=["resume editor"])
 
 
-@router.post("", response_model=EditorDocumentResponse)
+@router.post("", response_model=EditorDocumentResponse, openapi_extra=pdf_upload_openapi(required=False))
 async def open_editor(
     resume_id: UUID,
     # The original PDF from Storage, when the client has it. Its layout gives

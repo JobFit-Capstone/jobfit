@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, Request, status
 from repositories.resume_repository import ResumeRepository, resume_repository
 from services.resume_service import MAX_UPLOAD_BYTES, ResumeService, resume_service
 from services.resume_deletion_service import ResumeDeletionService, resume_deletion_service
+from libraries.uploads import pdf_upload_openapi
 
 router = APIRouter(prefix="/api/resumes", tags=["resumes"])
 
@@ -30,6 +31,7 @@ async def list_resumes(
     "/upload",
     response_model=ResumeUploadResponse,
     status_code=status.HTTP_200_OK,
+    openapi_extra=pdf_upload_openapi(required=True),
 )
 async def upload_resume(
     request: Request,

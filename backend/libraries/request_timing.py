@@ -1,15 +1,17 @@
 """Correlated timings for recommendations, without logging request contents."""
 
+import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
-import logging
 from time import perf_counter
 from uuid import uuid4
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 log = logging.getLogger("uvicorn.error.recommendation_timing")
-request_id: ContextVar[str | None] = ContextVar("recommendation_request_id", default=None)
+request_id: ContextVar[str | None] = ContextVar(
+    "recommendation_request_id", default=None
+)
 
 
 @contextmanager
@@ -26,7 +28,10 @@ def timed_stage(stage: str):
     finally:
         log.info(
             "recommendation_timing request_id=%s stage=%s duration_ms=%.2f outcome=%s",
-            correlation_id, stage, (perf_counter() - started) * 1000, outcome,
+            correlation_id,
+            stage,
+            (perf_counter() - started) * 1000,
+            outcome,
         )
 
 
@@ -55,8 +60,10 @@ class RecommendationTimingMiddleware:
             if message["type"] == "http.response.start":
                 status = message["status"]
                 message = dict(message)
-                message["headers"] = [*message.get("headers", []),
-                                      (b"x-request-id", correlation_id.encode("ascii"))]
+                message["headers"] = [
+                    *message.get("headers", []),
+                    (b"x-request-id", correlation_id.encode("ascii")),
+                ]
             await send(message)
 
         try:
@@ -64,6 +71,9 @@ class RecommendationTimingMiddleware:
         finally:
             log.info(
                 "recommendation_timing request_id=%s stage=request_total duration_ms=%.2f method=%s status=%s",
-                correlation_id, (perf_counter() - started) * 1000, scope["method"], status,
+                correlation_id,
+                (perf_counter() - started) * 1000,
+                scope["method"],
+                status,
             )
             request_id.reset(token)

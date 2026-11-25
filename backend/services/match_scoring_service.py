@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from math import isfinite
+from collections.abc import Callable
 from typing import Any
 
 from libraries.scoring.skills import DEFAULT_SKILLS, keyword_score
@@ -20,10 +21,12 @@ class MatchScoringService:
         model: Any | None = None,
         weights: ScoringWeights | None = None,
         vocabulary: tuple[str, ...] = DEFAULT_SKILLS,
+        keyword_scorer: Callable[[str, str], tuple[float, list[str], list[str]]] | None = None,
     ):
         self.model = model
         self.weights = weights
         self.vocabulary = vocabulary
+        self.keyword_scorer = keyword_scorer
 
     def score(
         self, resume_text: str, job_text: str, *, cosine_similarity: float | None = None
@@ -47,8 +50,9 @@ class MatchScoringService:
             )
         weights.validate(semantic_enabled=semantic_enabled)
 
-        keywords, matching, missing = keyword_score(
-            resume_text, job_text, self.vocabulary
+        keywords, matching, missing = (
+            self.keyword_scorer(resume_text, job_text) if self.keyword_scorer is not None
+            else keyword_score(resume_text, job_text, self.vocabulary)
         )
         tfidf = tfidf_score(resume_text, job_text)
         if cosine_similarity is not None:

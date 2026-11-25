@@ -1,0 +1,3 @@
+# Optional spaCy trial. The production scorer keeps its current default.
+-r requirements-dev.txt
+spacy==3.8.18

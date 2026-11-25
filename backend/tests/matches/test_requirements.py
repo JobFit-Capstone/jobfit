@@ -94,7 +94,7 @@ def test_outcome_suggestion_prioritizes_the_postings_frontend_and_realtime_work(
     assert feedback.improvements[0].evidence == realtime
 
 
-def test_extra_evidence_skills_detect_ruby_and_go_without_changing_scored_vocabulary():
+def test_scoring_and_evidence_share_ruby_and_contextual_go():
     from libraries.scoring.skills import DEFAULT_SKILLS, EVIDENCE_SKILLS, extract_skills
 
     posting = "Required Qualifications\n- Ruby, Python, Go, C++ and PostgreSQL."
@@ -102,7 +102,22 @@ def test_extra_evidence_skills_detect_ruby_and_go_without_changing_scored_vocabu
     by_label = {item.label: item for item in result}
     assert by_label["ruby"].status == "unverified"
     assert by_label["go"].status == "unverified"
-    assert "go" not in DEFAULT_SKILLS
-    assert "ruby" not in DEFAULT_SKILLS
+    assert "go" in DEFAULT_SKILLS
+    assert "ruby" in DEFAULT_SKILLS
     assert extract_skills("Go the extra mile and go to the office.", EVIDENCE_SKILLS) == []
     assert extract_skills("Languages: Go. Built services using Golang.", EVIDENCE_SKILLS) == ["go"]
+
+
+
+def test_requirement_evidence_uses_the_same_canonical_aliases_as_scoring():
+    from libraries.scoring.skills import keyword_score
+
+    posting = "Required Qualifications\n- PostgreSQL and JavaScript."
+    resume = "Experience\n- Built Postgres and JS services for 30 users."
+    score, matching, missing = keyword_score(resume, posting)
+    items = compare_requirements(posting, resume, split_sections(resume))
+    assert score == 100
+    assert matching == ["javascript", "postgresql"] and missing == []
+    assert {item.label for item in items} == set(matching)
+    assert all(item.status == "supported" for item in items)
+    assert all(item.resume_excerpts == ["- Built Postgres and JS services for 30 users."] for item in items)

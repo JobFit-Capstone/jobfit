@@ -13,7 +13,7 @@ from dtos.match_dtos import (
 from libraries.jobs.requirements import compare_requirements
 from libraries.resumes.feedback import resume_feedback
 from libraries.resumes.sections import split_sections
-from libraries.scoring.skills import EVIDENCE_SKILLS, keyword_excerpt
+from libraries.scoring.skills import EVIDENCE_SKILLS, keyword_excerpts
 from dtos.job_dtos import JobOut
 from repositories.match_repository import MatchRepository
 from services.recommendation_service import RecommendationService
@@ -117,11 +117,13 @@ def analysis_detail(
 
     matched = result["matched_keywords"] or []
     missing = result["missing_keywords"] or []
+    posting_excerpts = keyword_excerpts(result["posting_text"], matched + missing)
+    resume_excerpts = keyword_excerpts(result["resume_text"], matched)
     evidence = [
         KeywordEvidence(
             keyword=keyword,
-            posting_excerpt=keyword_excerpt(result["posting_text"], keyword),
-            resume_excerpt=keyword_excerpt(result["resume_text"], keyword) if keyword in matched else None,
+            posting_excerpt=posting_excerpts.get(keyword.lower()),
+            resume_excerpt=resume_excerpts.get(keyword.lower()) if keyword in matched else None,
         )
         for keyword in dict.fromkeys(matched + missing)
     ]

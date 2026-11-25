@@ -1,4 +1,4 @@
-"""Experimental dictionary-based skill extractor, not the live API scorer.
+"""Shared spaCy skill extractor for live scoring and evidence.
 
 Extracts normalized technical skills from resume and job description text.
 Uses a lightweight spaCy tokenizer and PhraseMatcher; no API, PDF, database,
@@ -75,13 +75,18 @@ SKILL_VOCABULARY: dict[str, list[str]] = {
 }
 # These ordinary words need explicit technical aliases rather than a bare key.
 AMBIGUOUS = {"c", "assembly", "express", "spring", "go"}
-# Bare Go needs language context; do not count ordinary "go the extra mile".
-_GO_CONTEXT = re.compile(
-    r"\b(?:python|ruby|rust|java|typescript|languages?)\s*[,/:&]\s*go\b|"
-    r"\bgo(?=\s*[,/&]\s*(?:python|ruby|rust|java|typescript|c\+\+))|"
-    r"\b(?:written|built|developed|implemented|programmed)\b[^.\n]{0,60}\b(?:in|using|with)\s+go\b",
-    re.I,
-)
+# Bare Go requires programming context; phrase aliases cover Golang and Go language.
+LANGUAGES = ["python", "ruby", "rust", "java", "typescript", "c++", "language", "languages"]
+EXTRACTOR_VERSION = "spacy-phrases-v1"
+
+
+@dataclass(frozen=True)
+class SkillMention:
+    """Character offsets refer to whitespace-normalized input."""
+
+    skill: str
+    start: int
+    end: int
 
 
 def _normalize_text(text: str) -> str:
@@ -105,44 +110,54 @@ class NLPResult:
 class NLPAnalyzer:
     """Extract known technical skills using spaCy PhraseMatcher."""
 
-    def __init__(self) -> None:
-        """Create the tokenizer and register canonical skills and aliases."""
-        # Import only when explicitly used. Normal API imports do not require
-        # the optional trial dependency or allocate a tokenizer at startup.
-        try:
-            import spacy
-            from spacy.matcher import PhraseMatcher
-        except ModuleNotFoundError as exc:
-            raise RuntimeError("Install the optional trial with: pip install -r requirements-nlp.txt") from exc
+    def __init__(self, extra_vocabulary: tuple[str, ...] = ()) -> None:
+        """Register case-insensitive phrases and narrow context rules once."""
+        import spacy
+        from spacy.matcher import Matcher, PhraseMatcher
+
         self.nlp = spacy.blank("en")
         self.matcher = PhraseMatcher(self.nlp.vocab, attr="LOWER")
-
-        for skill, aliases in SKILL_VOCABULARY.items():
+        vocabulary = dict(SKILL_VOCABULARY)
+        for skill in extra_vocabulary:
+            vocabulary.setdefault(skill, [skill])
+        for skill, aliases in vocabulary.items():
             names = sorted(set(aliases) | ({skill} - AMBIGUOUS))
-            patterns = [self.nlp.make_doc(name) for name in names]
-            self.matcher.add(skill, patterns)
+            self.matcher.add(skill, [self.nlp.make_doc(name) for name in names])
 
-    def extract_skills(self, text: str) -> list[str]:
-        """Return sorted, unique canonical skills found in the input text."""
+        self.context_matcher = Matcher(self.nlp.vocab, validate=True)
+        self.context_matcher.add("go_end", [
+            [{"LOWER": {"IN": LANGUAGES}}, {"TEXT": {"IN": [",", "/", ":", "&"]}}, {"LOWER": "go"}],
+            [{"LOWER": {"IN": ["written", "built", "developed", "implemented", "programmed"]}},
+             {"IS_PUNCT": False, "OP": "{0,10}"},
+             {"LOWER": {"IN": ["in", "using", "with"]}}, {"LOWER": "go"}],
+        ])
+        self.context_matcher.add("go_start", [
+            [{"LOWER": "go"}, {"TEXT": {"IN": [",", "/", "&"]}}, {"LOWER": {"IN": LANGUAGES}}],
+            [{"LOWER": "go"}, {"LOWER": {"IN": ["services", "service", "backend"]}}],
+        ])
+
+    def find_skills(self, text: str) -> list[SkillMention]:
+        """Find canonical skill spans; prefer complete product names over subsets."""
+        from spacy.tokens import Span
+        from spacy.util import filter_spans
+
         clean_text = _normalize_text(text)
         if not clean_text:
             return []
+        doc = self.nlp.make_doc(clean_text)
+        spans = list(self.matcher(doc, as_spans=True))
+        for match_id, start, end in self.context_matcher(doc):
+            index = start if self.nlp.vocab.strings[match_id] == "go_start" else end - 1
+            spans.append(Span(doc, index, index + 1, label="go"))
+        return [SkillMention(span.label_, span.start_char, span.end_char)
+                for span in filter_spans(spans)]
 
-        doc = self.nlp(clean_text)
-        matches = self.matcher(doc)
-
-        # The match ID is the canonical skill name registered above.
-        # Prefer the complete product/phrase: GitHub Copilot is not evidence of
-        # GitHub itself. A separate GitHub mention elsewhere still counts.
-        skills = {self.nlp.vocab.strings[match_id] for match_id, start, end in matches
-                  if not any(left <= start and end <= right and (left < start or end < right)
-                             for _, left, right in matches)}
-        if _GO_CONTEXT.search(clean_text):
-            skills.add("go")
-        return sorted(skills)
+    def extract_skills(self, text: str) -> list[str]:
+        """Return sorted unique canonical names, including recognized aliases."""
+        return sorted({mention.skill for mention in self.find_skills(text)})
 
     def keyword_score(self, resume_text: str, job_text: str) -> tuple[float, list[str], list[str]]:
-        """Use the same coverage formula as the current scorer for the trial."""
+        """Measure coverage of all recognized posting skills with equal weights."""
         comparison = self.analyze_match(resume_text, job_text)
         required = comparison["job_skills"]
         matching = comparison["matching_skills"]
@@ -166,10 +181,10 @@ class NLPAnalyzer:
         }
 
 
-@lru_cache(maxsize=1)
-def get_analyzer() -> NLPAnalyzer:
-    """Reuse a lazily initialized matcher for explicit trial callers."""
-    return NLPAnalyzer()
+@lru_cache(maxsize=32)
+def get_analyzer(extra_vocabulary: tuple[str, ...] = ()) -> NLPAnalyzer:
+    """Cache matcher configuration only; never cache resume/job text."""
+    return NLPAnalyzer(extra_vocabulary)
 
 
 def extract_skills(text: str) -> list[str]:

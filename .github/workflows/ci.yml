@@ -105,6 +105,8 @@ jobs:
           -e SUPABASE_JWKS_URL=https://example.supabase.co/auth/v1/.well-known/jwks.json
           --entrypoint python backend -c
           'import os, pathlib, importlib.util; import main;
+          from libraries.scoring.skills import extract_skills;
+          assert extract_skills("Python3 Postgres") == ["postgresql", "python"];
           assert os.getuid() == 10001;
           assert not any(pathlib.Path("/app").rglob(".env*"));
           assert not any(pathlib.Path("/app").rglob("__pycache__"));

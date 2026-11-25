@@ -28,9 +28,11 @@ with Claude. Career-field selection is not implemented.
 
 Analysis feedback and requirement checks are deterministic rules. Claude is used
 in the resume editor; it does not generate the saved comparison score or the
-analysis feedback panels. Active API extraction does not use spaCy or RoBERTa.
-A [local spaCy trial](docs/testing/spacy-trial.md) compares a dictionary phrase
-matcher with the current scorer; it is optional and does not change saved scores.
+analysis feedback panels. Skill extraction uses spaCy's English tokenizer and a
+case-insensitive `PhraseMatcher` with canonical skill aliases. Analysis,
+recommendations, skill overlap, and requirement evidence share this extractor.
+It uses a blank pipeline with no trained model download; RoBERTa is not used.
+See the [comparison and rollout notes](docs/testing/spacy-trial.md).
 
 Requirement checks are partial: recognized skills, degrees and explicit years
 are not a checklist of every qualification. Whole-document embedding similarity

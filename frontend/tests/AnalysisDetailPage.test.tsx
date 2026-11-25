@@ -208,3 +208,18 @@ it('opens the real editor with the selected prompt and job, and waits for the us
     job_ids: ['private-job'], message: expect.stringContaining('Help me show how I used React'),
   }), expect.any(Function), expect.any(AbortSignal))
 })
+
+
+it.each([
+  ['spacy-phrases-v1-keyword40-tfidf30-semantic30-v2', 'Weights: 40% named skill coverage / 30% word and phrase overlap / 30% semantic similarity.'],
+  ['spacy-phrases-v1-keyword60-tfidf40-v2', 'Weights: 60% named skill coverage / 40% word and phrase overlap. Semantic similarity was unavailable.'],
+])('explains saved spaCy score weights for %s', async (version, explanation) => {
+  const data = fixture()
+  data.scoring_version = version
+  if (version.includes('keyword60')) data.semantic_score = null
+  mount(data)
+  await screen.findByRole('heading', { name: 'Moderate match' })
+  await userEvent.click(screen.getByText('How this score is calculated'))
+  expect(screen.getByText(explanation)).toBeVisible()
+  expect(screen.getByText(/Skill coverage recognizes known skill names and aliases/)).toBeVisible()
+})

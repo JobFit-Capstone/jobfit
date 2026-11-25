@@ -172,3 +172,16 @@ def test_route_keeps_auth_validation_and_uuid_response_with_fallback(setup):
     assert response.json() == str(repository.save_scores.return_value)
     repository.owned_resume.assert_called_once_with(resume.id, owner)
     embed.assert_not_called()
+
+
+
+def test_manual_analysis_persists_spacy_aliases_and_new_version(setup):
+    service, repository, resume, _, _, _ = setup
+    resume.raw_text = "Python3 Postgres JS"
+    repository.resume_vector.return_value = None
+    service.analyze_description(resume.id, uuid4(), "Engineer", "Python PostgreSQL JavaScript Ruby")
+    scores, details = repository.save_scores.call_args.args[-2:]
+    assert scores["keyword_score"] == 75
+    assert scores["matching_skills"] == ["javascript", "postgresql", "python"]
+    assert scores["missing_skills"] == ["ruby"]
+    assert details["scoring_version"] == "spacy-phrases-v1-keyword60-tfidf40-v2"

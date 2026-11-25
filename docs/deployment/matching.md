@@ -48,8 +48,13 @@ The score is `40% keyword + 30% TF-IDF + 30% semantic`, using existing scoring
 weights. Semantic score is `100 * clamp(cosine_similarity, 0, 1)`. Responses also
 include raw cosine similarity (-1 to 1), matching/missing vocabulary skills,
 company, title, model, and scoring version. These are similarity measures, not
-hiring probabilities. Keyword detection uses a small starter vocabulary and does
-not distinguish required versus preferred skills.
+hiring probabilities. Keyword detection uses spaCy's English tokenizer and
+case-insensitive `PhraseMatcher` with the shared 56-skill vocabulary and aliases.
+Postgres/PostgreSQL, JS/JavaScript and similar aliases map to one canonical skill.
+Complete product phrases take precedence (GitHub Copilot does not imply GitHub),
+and bare Go needs programming context. Coverage gives all recognized posting
+skills equal weight; required/preferred labels belong to the separate requirement
+checks. A skill mention does not establish proficiency or years of experience.
 
 Indexed matches and pasted comparisons with comparable vectors use this formula.
 Pasted analysis lives in `services/manual_analysis_service.py`. It sends only the
@@ -60,8 +65,8 @@ For pasted descriptions, a missing, stale, incompatible, invalid, or zero resume
 vector; an unset Voyage key; a Voyage failure; or an invalid/zero posting vector
 uses the existing 60% keyword / 40% TF-IDF scorer with `semantic_score=null`.
 The analysis is still saved as an owned private job and history row. Metadata
-records null cosine/model, `keyword60-tfidf40-v1`, and `semantic_fallback_reason`.
-Comparable vectors record the shared `keyword40-tfidf30-semantic30-v1` version.
+records null cosine/model, `spacy-phrases-v1-keyword60-tfidf40-v2`, and `semantic_fallback_reason`.
+Comparable vectors record the shared `spacy-phrases-v1-keyword40-tfidf30-semantic30-v2` version.
 A valid cosine of zero is a semantic score of zero, not a fallback.
 
 Ownership errors remain 404 and invalid/empty scoreable input remains 422.
@@ -75,9 +80,19 @@ metadata absent from pasted text; those embedding inputs can differ. Earlier
 keyword-only pasted analyses remain unchanged in history and may have null semantic
 scores. Analysis feedback and requirement evidence are rule-based, not Claude output.
 
-Analysis details check Ruby and Go as additional evidence terms without changing
-the saved scoring vocabulary. Go is recognized only in programming-language
-contexts, not ordinary phrases such as “go the extra mile.” The score breakdown
+New analyses, recommendations, job skill-overlap and requirement evidence use
+the same spaCy vocabulary, including Ruby and contextual Go. Excerpts quote the
+actual alias found in the document. Skill extraction no longer uses the legacy
+regex matcher; regex still handles structural text/date/degree checks.
+
+New scores carry the spaCy version above; earlier saved scores, skill lists and
+version metadata are not rewritten. Evidence is generated from the current
+stored text when an analysis is opened. Existing embeddings remain valid because
+embedding text/model/hash construction is unchanged. Re-running an analysis
+creates a new result with the current extractor; it can change scores and ranking.
+The larger vocabulary has not been calibrated against a labeled hiring dataset.
+
+The score breakdown
 shows the named/recognized count from the original analysis and its stored
 scoring-version weights. Outcome suggestions prefer resume bullets with greater
 wording overlap with the posting; this is a local relevance heuristic, not an LLM judgment.

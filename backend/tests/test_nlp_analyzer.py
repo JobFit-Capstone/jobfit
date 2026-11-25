@@ -1,6 +1,5 @@
-"""Optional trial regressions; install requirements-nlp.txt to run these."""
+"""Production spaCy extraction and shared-scoring regressions."""
 
-import importlib.util
 import subprocess
 import sys
 
@@ -17,8 +16,6 @@ def test_module_import_does_not_require_or_initialize_spacy():
 
 @pytest.fixture(scope="module")
 def analyzer():
-    if importlib.util.find_spec("spacy") is None:
-        pytest.skip("Optional spaCy trial dependency not installed; install requirements-nlp.txt")
     return NLPAnalyzer()
 
 
@@ -49,11 +46,14 @@ def test_normalization_and_invalid_input():
         _normalize_text(None)
 
 
-def test_trial_changes_only_keyword_component_and_keeps_weights(analyzer):
+def test_spacy_preserves_tfidf_semantic_and_weights(analyzer):
     resume = "Built Python3 and Postgres services."
     job = "Python and PostgreSQL services with Ruby and WebAssembly."
-    original = MatchScoringService().score(resume, job, cosine_similarity=0.6)
+    from scripts.compare_skill_matchers import legacy_keyword_score
+
+    original = MatchScoringService(keyword_scorer=legacy_keyword_score).score(resume, job, cosine_similarity=0.6)
     trial = MatchScoringService(keyword_scorer=analyzer.keyword_score).score(resume, job, cosine_similarity=0.6)
+    assert original.keyword_score == 0
     assert trial.keyword_score == 50
     assert trial.matching_skills == ["postgresql", "python"]
     assert trial.missing_skills == ["ruby", "webassembly"]
@@ -62,9 +62,54 @@ def test_trial_changes_only_keyword_component_and_keeps_weights(analyzer):
     assert trial.overall_score == round(0.4 * 50 + 0.3 * trial.tfidf_score + 0.3 * 60, 2)
 
 
-def test_trial_fallback_and_no_recognized_skills(analyzer):
+def test_spacy_fallback_and_no_recognized_skills(analyzer):
     scores = MatchScoringService(keyword_scorer=analyzer.keyword_score).score("Python services", "Python Ruby services")
     assert scores.semantic_score is None
     assert scores.keyword_score == 50
     assert scores.overall_score == round(0.6 * 50 + 0.4 * scores.tfidf_score, 2)
     assert analyzer.keyword_score("Python", "friendly colleagues") == (0, [], [])
+
+
+@pytest.mark.parametrize("resume,posting,matching,missing,score", [
+    ("Python3 Postgres JS RESTful APIs", "Python PostgreSQL JavaScript REST APIs",
+     ["javascript", "postgresql", "python", "rest api"], [], 100),
+    ("Python Postgres", "Python PostgreSQL Ruby WebAssembly",
+     ["postgresql", "python"], ["ruby", "webassembly"], 50),
+    ("C++ GitHub Copilot", "C programming and GitHub", [], ["c", "github"], 0),
+])
+def test_live_scorer_uses_spacy_by_default(resume, posting, matching, missing, score):
+    result = MatchScoringService().score(resume, posting)
+    assert result.keyword_score == score
+    assert result.matching_skills == matching
+    assert result.missing_skills == missing
+
+
+@pytest.mark.parametrize("text,keyword,expected", [
+    ("Built services in Postgres.", "postgresql", "Built services in Postgres."),
+    ("Used Reactivity.\nBuilt React.js interfaces.", "react", "Built React.js interfaces."),
+    ("GitHub Copilot", "github", None),
+    ("Go the extra mile.", "go", None),
+    ("Built services in Go.", "go", "Built services in Go."),
+    ("Degree in Computer Science.", "computer science", "Degree in Computer Science."),
+])
+def test_evidence_quotes_canonical_skill_aliases(text, keyword, expected):
+    from libraries.scoring.skills import keyword_excerpt
+
+    assert keyword_excerpt(text, keyword) == expected
+
+
+def test_custom_vocabulary_preserves_aliases_and_unknown_canonical_phrases():
+    from libraries.scoring.skills import extract_skills
+
+    assert extract_skills("Python3, GraphQL and Ruby", ("python", "graphql")) == ["graphql", "python"]
+    assert extract_skills("Python", ()) == []
+
+
+def test_bulk_excerpts_scan_with_full_product_context():
+    from libraries.scoring.skills import keyword_excerpts
+
+    assert keyword_excerpts("GitHub Copilot\nBuilt with Postgres and Python3.",
+                            ["github", "github copilot", "postgresql", "python"]) == {
+        "github": None, "github copilot": "GitHub Copilot",
+        "postgresql": "Built with Postgres and Python3.", "python": "Built with Postgres and Python3.",
+    }

@@ -103,6 +103,8 @@ def test_detail_returns_keyword_evidence_from_owned_analysis(setup):
     assert calls[0][1] == {"user_id": profile_id, "analysis_id": analysis_id}
     assert response.json()["tfidf_score"] == 31.85
     assert response.json()["scoring_version"] == "keyword60-tfidf40-v1"
+    assert response.json()["overall_score"] == 72.5
+    assert response.json()["keyword_score"] == 60.0
     assert response.json()["semantic_fallback_reason"] == "voyage_unconfigured"
     assert response.json()["target_job"]["title"] == "Frontend Engineer"
     assert response.json()["posting_terms"] == []

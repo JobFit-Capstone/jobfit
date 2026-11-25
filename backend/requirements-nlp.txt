@@ -1,3 +1,2 @@
-# Optional spaCy trial. The production scorer keeps its current default.
+# Compatibility entry point; spaCy is now included in runtime requirements.
 -r requirements-dev.txt
-spacy==3.8.18

@@ -5,8 +5,10 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any
 
-SCORING_VERSION = "keyword40-tfidf30-semantic30-v1"
-KEYWORD_ONLY_SCORING_VERSION = "keyword60-tfidf40-v1"
+from app.analysis.nlp_analyzer import EXTRACTOR_VERSION
+
+SCORING_VERSION = f"{EXTRACTOR_VERSION}-keyword40-tfidf30-semantic30-v2"
+KEYWORD_ONLY_SCORING_VERSION = f"{EXTRACTOR_VERSION}-keyword60-tfidf40-v2"
 
 
 @dataclass(frozen=True)

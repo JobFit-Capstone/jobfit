@@ -22,3 +22,4 @@ voyageai
 anthropic==2.7.0
 pgvector
 scikit-learn>=1.5,<2.0
+spacy==3.8.18

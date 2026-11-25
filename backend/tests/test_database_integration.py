@@ -241,7 +241,7 @@ def test_saved_jobs_and_manual_analysis_are_account_scoped(client, database, res
         analyze_url = f"/api/resumes/{resume_id}/analyses"
         payload = {
             "title": "Manual posting",
-            "description": "Build and maintain Python services using FastAPI and PostgreSQL. "
+            "description": "Build and maintain Python3 services using FastAPI and Postgres. "
                            "Collaborate with engineers to review code and ship improvements.",
         }
         response = http.post(analyze_url, json=payload)
@@ -251,6 +251,12 @@ def test_saved_jobs_and_manual_analysis_are_account_scoped(client, database, res
         detail = http.get(detail_url).json()
         assert detail["title"] == payload["title"]
         assert detail["filename"] == "resume.pdf"
+        assert detail["matched_keywords"] == ["python"]
+        assert detail["missing_keywords"] == ["fastapi", "postgresql"]
+        assert detail["keyword_score"] == 33.33
+        python_evidence = next(item for item in detail["keyword_evidence"] if item["keyword"] == "python")
+        assert "Python3" in python_evidence["posting_excerpt"]
+        assert "Python" in python_evidence["resume_excerpt"]
         assert detail["semantic_score"] == 100
         assert detail["overall_score"] == pytest.approx(
             0.4 * detail["keyword_score"] + 0.3 * detail["tfidf_score"]
@@ -258,7 +264,7 @@ def test_saved_jobs_and_manual_analysis_are_account_scoped(client, database, res
         )
         with database.connect() as connection:
             saved = connection.execute(text("SELECT job_id, recommendations FROM match_results WHERE id=:id"), {"id": analysis_id}).one()
-            assert saved.recommendations["scoring_version"] == "keyword40-tfidf30-semantic30-v1"
+            assert saved.recommendations["scoring_version"] == "spacy-phrases-v1-keyword40-tfidf30-semantic30-v2"
             assert connection.scalar(text("SELECT user_id FROM jobs WHERE id=:id"), {"id": saved.job_id}) == user_id
         assert [item["id"] for item in http.get("/api/analyses").json()] == [analysis_id]
 

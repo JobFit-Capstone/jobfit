@@ -1,16 +1,34 @@
 # Local spaCy trial — November 19, 2026
 
-This is an opt-in comparison, not a live scoring rollout. API routes keep using
-the existing regex skill matcher and scoring versions. The trial injects a
-different keyword scorer into the same `MatchScoringService`, keeping TF-IDF,
-cosine and weights constant. No analysis records or embeddings are rewritten.
+## Production rollout — November 25, 2026
+
+spaCy is now the production skill extractor, pinned in `requirements.txt` and
+included in Docker and CI. Analysis, recommendations, skill overlap and
+requirement evidence share the same canonical vocabulary and alias-aware spans.
+The English blank tokenizer, `PhraseMatcher`, and narrow token-context rules for
+Go require no model download or external API. Matcher configuration is cached;
+resume and job inputs are not cached or logged by the extractor.
+
+New scores use `spacy-phrases-v1-keyword40-tfidf30-semantic30-v2` or the semantic
+fallback `spacy-phrases-v1-keyword60-tfidf40-v2`. Weights remain 40/30/30 or 60/40.
+Existing saved scores, versions and embeddings are preserved. Requirement and
+keyword evidence is computed from the currently stored text on read. Score bands
+remain similarity display bands; the broader vocabulary is not a calibrated
+measure of qualification. Structural PDF/section/date/degree checks still use
+regex where appropriate.
+
+The results below document the earlier offline experiment. That experiment
+changed both the vocabulary and matching method, so it did not isolate spaCy's
+contribution or establish an accuracy improvement. The comparison script now
+labels its two outputs `legacy_regex` and `production_spacy`; its old regex
+implementation lives only in the offline script, excluded from the runtime image.
 
 ## Run it
 
 From `backend/`:
 
 ```sh
-python -m pip install -r requirements-nlp.txt
+python -m pip install -r requirements-dev.txt
 python -m pytest -q tests/test_nlp_analyzer.py
 python -m scripts.compare_skill_matchers --cosine 0.6
 python -m scripts.compare_skill_matchers --resume-file resume.txt --job-file posting.txt --cosine 0.5926
@@ -28,7 +46,7 @@ are saved locally in `.release-private/spacy-trial/`, excluded from Git. From
 `../.release-private/spacy-trial/posting.txt` above to reproduce it. These files
 are not part of a fresh checkout; do not publish them with source or logs.
 
-spaCy 3.8.18 is pinned in the optional requirements file. The tokenizer is
+spaCy 3.8.18 is pinned in the runtime requirements file. The tokenizer is
 `spacy.blank("en")` with a case-insensitive `PhraseMatcher`; no trained model
 download is needed. This is dictionary phrase matching, not trained entity
 extraction or a semantic model. See the official
@@ -46,16 +64,16 @@ extraction or a semantic model. See the official
   Svelte, Go, Ruby and WebAssembly. Ordinary Express/Spring/Go prose is excluded.
   Go has narrow language-list/work-context rules in addition to phrase aliases.
 - Import and tokenizer initialization are lazy and cached. Importing the module
-  alone does not import spaCy. An explicit trial call without the optional
-  dependency gives an installation hint; the live API has no trial dependency.
+  alone does not import spaCy. The dependency is now mandatory at runtime and
+  extraction tests no longer skip when it is missing.
 - Fixed `_normalize_text`'s misplaced docstring.
 
 Eighteen regression cases cover matching/false positives, aliases, input
 validation, import safety and unchanged 40/30/30 or fallback 60/40 weighting.
 The full backend suite with spaCy installed passed **252 tests**, with the same
 16 database-dependent tests skipped because `TEST_DATABASE_URL` was unset.
-`pip check` reported no broken dependencies. Without the optional installation,
-spaCy-dependent tests explicitly skip; import/normalization tests still run.
+`pip check` reported no broken dependencies. These counts describe the original trial run; production verification is run
+again after the rollout changes.
 
 ## Comparison results
 
@@ -89,7 +107,7 @@ One real-pair timing sample was 16.5 ms for baseline scoring and 19.21 ms for
 trial scoring, after an 822 ms one-time tokenizer initialization. This is not a
 load test or a page latency benchmark; do not infer production performance.
 
-## Before enabling it in the API
+## Remaining extraction limitations
 
 The trial does not understand required versus preferred skills, alternatives,
 proficiency or full qualification bullets. A missing Copilot term does not mean
@@ -98,8 +116,7 @@ terms still receive equal keyword weight. The 49.56 is an experimental score,
 not a validated measure of qualification, and existing score-band thresholds
 have not been calibrated for the larger vocabulary.
 
-A rollout should use one extractor consistently for matching, recommendations,
-skill-overlap and requirement evidence; return alias-aware excerpts; record a
-new extractor/scoring version; preserve historical score/evidence snapshots;
-update frontend explanations and evaluate precision/recall on labeled pairs.
-No live rollout or automatic commit/push was performed by this trial.
+Production now uses one shared extractor for scoring, recommendations, skill
+overlap and requirement evidence, with alias-aware excerpts and new scoring
+versions. Broader labeled precision/recall evaluation and score-band calibration
+remain future work; the original single-pair comparison is not that evaluation.

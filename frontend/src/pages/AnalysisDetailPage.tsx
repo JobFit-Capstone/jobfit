@@ -52,8 +52,9 @@ function AnalysisDetail({ id }: { id: string }) {
         <div className="mt-4 space-y-3 text-sm text-slate-700">
           <p>The overall score combines named skill coverage, word/phrase overlap, and semantic similarity when available. Skill coverage checks a limited vocabulary.</p>
           <p>{SCORE_BAND_EXPLANATION}</p>
-          {data.scoring_version === 'keyword40-tfidf30-semantic30-v1' && <p>Weights: 40% named skill coverage / 30% word and phrase overlap / 30% semantic similarity.</p>}
-          {data.scoring_version === 'keyword60-tfidf40-v1' && <p>Weights: 60% named skill coverage / 40% word and phrase overlap. Semantic similarity was unavailable.</p>}
+          {['keyword40-tfidf30-semantic30-v1', 'spacy-phrases-v1-keyword40-tfidf30-semantic30-v2'].includes(data.scoring_version ?? '') && <p>Weights: 40% named skill coverage / 30% word and phrase overlap / 30% semantic similarity.</p>}
+          {['keyword60-tfidf40-v1', 'spacy-phrases-v1-keyword60-tfidf40-v2'].includes(data.scoring_version ?? '') && <p>Weights: 60% named skill coverage / 40% word and phrase overlap. Semantic similarity was unavailable.</p>}
+          {data.scoring_version?.startsWith('spacy-phrases-v1-') && <p>Skill coverage recognizes known skill names and aliases, such as Postgres and PostgreSQL, as the same skill.</p>}
           {!data.scoring_version && <p>The scoring version was not recorded for this older analysis.</p>}
           <dl className="space-y-3">
             {!!recognized && <div><dt className="font-medium">{named} of {recognized} recognized skills named</dt><dd>This is the vocabulary used for the saved score. Additional skills checked in the evidence below do not change that score.</dd></div>}

@@ -100,12 +100,18 @@ def test_get_job_rejects_non_uuid(client):
 
 
 @pytest.mark.parametrize("use_selected_resume", [False, True])
-def test_job_skill_overlap_uses_the_selected_or_latest_owned_resume(client, monkeypatch, use_selected_resume):
+@pytest.mark.parametrize("resume_text,posting,matching,missing", [
+    ("JavaScript, Python and SQL", "Java, Python and SQL", ["python", "sql"], ["java"]),
+    ("JS, Python3 and Postgres", "JavaScript, Python and PostgreSQL", ["javascript", "postgresql", "python"], []),
+])
+def test_job_skill_overlap_uses_the_selected_or_latest_owned_resume(
+    client, monkeypatch, use_selected_resume, resume_text, posting, matching, missing,
+):
     from auth.dependencies import get_current_profile_id
 
     user_id, resume_id, job_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     client.app.dependency_overrides[get_current_profile_id] = lambda: user_id
-    resume = SimpleNamespace(id=resume_id, raw_text="JavaScript, Python and SQL", file_name="resume.pdf")
+    resume = SimpleNamespace(id=resume_id, raw_text=resume_text, file_name="resume.pdf")
 
     def latest_resume(self, owner):
         assert not use_selected_resume
@@ -121,7 +127,7 @@ def test_job_skill_overlap_uses_the_selected_or_latest_owned_resume(client, monk
     monkeypatch.setattr(job_router.MatchRepository, "owned_resume", owned_resume)
     monkeypatch.setattr(
         job_router, "fetch_job",
-        lambda db, selected: SimpleNamespace(is_active=True, description="Java, Python and SQL")
+        lambda db, selected: SimpleNamespace(is_active=True, description=posting)
         if selected == job_id else None,
     )
 
@@ -131,8 +137,8 @@ def test_job_skill_overlap_uses_the_selected_or_latest_owned_resume(client, monk
     assert response.json() == {
         "resume_id": str(resume_id),
         "resume_filename": "resume.pdf",
-        "matching_skills": ["python", "sql"],
-        "missing_skills": ["java"],
+        "matching_skills": matching,
+        "missing_skills": missing,
     }
 
 

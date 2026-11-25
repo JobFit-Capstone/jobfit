@@ -1,10 +1,14 @@
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
+
+from app.analysis.nlp_analyzer import get_analyzer
 
 from config.settings import settings
 from database.session import sync_engine
@@ -17,10 +21,20 @@ from routers.match_router import history_router
 from routers.match_router import router as matches_router
 from routers.profile_router import router as profile_router
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Fail startup if the required runtime extractor cannot initialize. No model
+    # downloads or user inputs are involved in constructing the matcher.
+    await run_in_threadpool(get_analyzer)
+    yield
+
+
 app = FastAPI(
     title="JobFit API",
     description="Resume analysis and job matching",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(UploadBoundaryMiddleware)

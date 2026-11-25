@@ -1,65 +1,59 @@
-"""Vocabulary-based skill recognition and coverage scoring."""
+"""Shared spaCy skill recognition, alias-aware excerpts, and coverage scoring."""
 
 from __future__ import annotations
 
-import re
+from app.analysis.nlp_analyzer import SKILL_VOCABULARY, get_analyzer
 
-DEFAULT_SKILLS = (
-    "python", "c++", "java", "javascript", "typescript", "react", "node.js",
-    "fastapi", "flask", "sql", "postgresql", "mysql", "docker", "aws",
-    "azure", "git", "linux", "kubernetes", "pytest", "pandas",
-    "scikit-learn", "machine learning", "nlp", "rest api", "ci/cd",
-)
-
-# Extra evidence checks do not change saved keyword scores or their vocabulary.
-EVIDENCE_SKILLS = (*DEFAULT_SKILLS, "ruby", "go")
-_GO_LANGUAGE = re.compile(
-    r"\bgolang\b|\bgo(?=\s+(?:programming|language|services?|backend)\b)|"
-    r"\b(?:python|ruby|rust|java|typescript|languages?)\s*[,/:&]\s*go\b|"
-    r"\bgo(?=\s*[,/&]\s*(?:python|ruby|rust|java|typescript|c\+\+))|"
-    r"\b(?:written|built|developed|implemented|programmed)\b[^.\n]{0,60}\b(?:in|using|with)\s+go\b",
-    re.I,
-)
+DEFAULT_SKILLS = tuple(SKILL_VOCABULARY)
+# Scoring and requirement evidence use the same canonical vocabulary.
+EVIDENCE_SKILLS = DEFAULT_SKILLS
 
 
-def _skill_match(text: str, skill: str) -> re.Match[str] | None:
-    if skill.lower() == "go":
-        return _GO_LANGUAGE.search(text)
-    return re.search(r"(?<!\w)" + re.escape(skill) + r"(?!\w)", text, re.IGNORECASE)
+def _analyzer(vocabulary: tuple[str, ...]):
+    extras = tuple(sorted({skill.lower() for skill in vocabulary} - SKILL_VOCABULARY.keys()))
+    return get_analyzer(extras)
+
+
+def keyword_excerpts(text: str, keywords: list[str]) -> dict[str, str | None]:
+    """Scan each line once for all requested canonical skills and aliases."""
+    remaining = {keyword.lower() for keyword in keywords}
+    result: dict[str, str | None] = dict.fromkeys(remaining)
+    if not remaining:
+        return result
+    analyzer = _analyzer(tuple(remaining))
+    for raw_line in text.splitlines():
+        line = " ".join(raw_line.split())
+        for match in analyzer.find_skills(line):
+            if match.skill not in remaining:
+                continue
+            start = max(0, match.start - 72)
+            end = min(len(line), match.end + 72)
+            result[match.skill] = (("…" if start > 0 else "") + line[start:end].strip()
+                                   + ("…" if end < len(line) else ""))
+            remaining.remove(match.skill)
+        if not remaining:
+            break
+    return result
 
 
 def keyword_excerpt(text: str, keyword: str) -> str | None:
-    """Show the first line containing the keyword, with bounded context."""
-    for raw_line in text.splitlines():
-        line = " ".join(raw_line.split())
-        match = _skill_match(line, keyword)
-        if match is None:
-            continue
-        start = max(0, match.start() - 72)
-        end = min(len(line), match.end() + 72)
-        prefix = "…" if start > 0 else ""
-        suffix = "…" if end < len(line) else ""
-        return prefix + line[start:end].strip() + suffix
-    return None
+    """Quote the first matching alias with bounded, normalized context."""
+    return keyword_excerpts(text, [keyword])[keyword.lower()]
 
 
-def extract_skills(
-    text: str, vocabulary: tuple[str, ...] = DEFAULT_SKILLS
-) -> list[str]:
-    """Return recognized vocabulary items found in text, in stable order."""
-    return sorted({skill.lower() for skill in vocabulary if _skill_match(text, skill)})
+def extract_skills(text: str, vocabulary: tuple[str, ...] = DEFAULT_SKILLS) -> list[str]:
+    """Recognize aliases using the shared spaCy matcher, then filter the vocabulary."""
+    allowed = {skill.lower() for skill in vocabulary}
+    return sorted(allowed.intersection(_analyzer(vocabulary).extract_skills(text)))
 
 
 def keyword_score(
-    resume_text: str,
-    job_text: str,
-    vocabulary: tuple[str, ...] = DEFAULT_SKILLS,
+    resume_text: str, job_text: str, vocabulary: tuple[str, ...] = DEFAULT_SKILLS,
 ) -> tuple[float, list[str], list[str]]:
-    """Measure resume coverage of recognized skills mentioned in the job text."""
+    """Measure resume coverage of recognized skills mentioned in the posting."""
     resume_skills = set(extract_skills(resume_text, vocabulary))
     job_skills = set(extract_skills(job_text, vocabulary))
     matching = sorted(job_skills & resume_skills)
     missing = sorted(job_skills - resume_skills)
-    # The starter vocabulary doesn't distinguish required from preferred skills.
     score = 100.0 * len(matching) / len(job_skills) if job_skills else 0.0
     return round(score, 2), matching, missing

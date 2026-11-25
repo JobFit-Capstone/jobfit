@@ -182,3 +182,32 @@ def test_recommendation_timings_are_correlated_and_include_failures(setup, caplo
         assert "outcome=error" in caplog.text
         assert "status=404" in caplog.text
         assert request_id.get() is None
+
+
+
+def test_indexed_matches_and_recommendations_share_spacy_aliases_and_version(setup):
+    service, repository, resume, resume_vector, job, vector = setup
+    resume.raw_text = "Python3 Postgres"
+    resume.resume_sections[0].content = resume.raw_text
+    resume_vector.content_hash = content_hash(resume_text({"skills": [resume.raw_text]}), resume_vector.model)
+    job.description = "Python PostgreSQL Ruby"
+    vector.content_hash = content_hash(job_text(job), vector.model, "document")
+    selected = service.match(resume.id, job.id, uuid4())
+    recommended = service.recommend(resume.id, uuid4(), 20).items[0]
+    for result in (selected, recommended):
+        assert result.matching_skills == ["postgresql", "python"]
+        assert result.missing_skills == ["ruby"]
+        assert result.keyword_score == 66.67
+        assert result.scoring_version == "spacy-phrases-v1-keyword40-tfidf30-semantic30-v2"
+
+
+
+def test_oversized_tokenizer_input_does_not_abort_valid_recommendations(setup):
+    service, repository, resume, _, job, vector = setup
+    oversized = SimpleNamespace(**{**vars(job), "id": uuid4(), "description": "x" * 1_000_001})
+    oversized_vector = SimpleNamespace(model=vector.model,
+        content_hash=content_hash(job_text(oversized), vector.model, "document"))
+    repository.candidates.return_value = [(oversized, oversized_vector, 0.9), (job, vector, 0.8)]
+    response = service.recommend(resume.id, uuid4(), 20)
+    assert response.skipped_candidates == 1
+    assert [item.job_id for item in response.items] == [job.id]

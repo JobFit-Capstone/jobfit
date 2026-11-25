@@ -58,9 +58,14 @@ class RecommendationService:
             return None
         # Floating point error can put otherwise valid cosine values just outside [-1, 1].
         similarity = max(-1.0, min(1.0, float(similarity)))
-        scores = self.scorer.score(
-            resume.raw_text, job.description, cosine_similarity=similarity
-        )
+        try:
+            scores = self.scorer.score(
+                resume.raw_text, job.description, cosine_similarity=similarity
+            )
+        except ValueError:
+            # spaCy rejects documents over its tokenizer limit. One oversized
+            # provider record must not abort the other recommendation candidates.
+            return None
         return JobMatch(
             resume_id=resume.id, job_id=job.id, title=job.title,
             company=job.company_name,

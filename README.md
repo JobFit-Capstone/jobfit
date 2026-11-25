@@ -141,11 +141,36 @@ Apply timestamped migrations to a disposable local/staging database through the
 Supabase CLI; review hosted changes before applying them. Do not reset a hosted
 project. See [backend deployment](docs/deployment/backend.md).
 
-## Docker development setup
+## Docker setup
 
-The existing `docker-compose.yml` is a **development** configuration, with hot
-reload, a source bind mount, and published backend/database ports. It is not a
-production deployment manifest.
+Use Docker Compose 2.24.4 or newer. The base `docker-compose.yml` is the
+production configuration: a multi-stage Python 3.11 slim image runs as UID 10001,
+with a read-only filesystem, a temporary `/tmp`, no host-published ports, and no
+source mounts. Tests, scripts, development dependencies, and env files are excluded
+from the image. A reverse proxy on the Compose network must supply TLS and ingress.
+
+For production, copy `.env.example` to `backend/.env.production` and replace the
+local URLs, database connection, CORS origins, and keys with production settings.
+Use a database connection with the required TLS mode. The env file stays on the
+host; it is not baked into the image. Builds require no secrets, but starting the
+API requires valid connection/auth settings and applied migrations.
+
+Always select the base explicitly to avoid the automatic development override:
+
+```sh
+docker compose -f docker-compose.yml config --quiet
+docker compose -f docker-compose.yml build
+docker compose -f docker-compose.yml up -d
+```
+
+Operational scripts run separately from a checkout with backend dependencies;
+they are deliberately absent from the runtime image. See
+[backend deployment](docs/deployment/backend.md) for migration and acceptance checks.
+
+For development, plain `docker compose` automatically merges
+`docker-compose.override.yml`. That file adds reload, the source mount, a
+container-to-host gateway, and loopback-only backend/database port mappings.
+Its `backend/.env.docker` replaces the production env file.
 
 Start Supabase Local first using the Supabase CLI (`supabase start`) from the
 repository root, then review its migrations. Copy the container template:
@@ -161,9 +186,9 @@ anon key in `frontend/.env.local`. Optional provider keys may remain empty. Then
 docker compose up --build backend
 ```
 
-The container template uses Docker Desktop's `host.docker.internal` to reach
-Supabase on the host. Linux hosts need an equivalent host-gateway mapping or
-appropriate container networking. `SUPABASE_URL` also determines the accepted JWT
+The container template uses `host.docker.internal` to reach Supabase on the host;
+the development override supplies the host-gateway mapping for Linux too.
+`SUPABASE_URL` also determines the accepted JWT
 issuer: confirm it matches your project's token issuer, and make the JWKS and
 Storage URLs reachable from the backend container before testing authentication.
 Placeholder credentials do not provide a working hosted database or real login.
@@ -264,6 +289,7 @@ Backend:
 
 ```sh
 cd backend
+python -m ruff check .
 python -m pytest -q -rs
 ```
 
@@ -286,7 +312,18 @@ prompt/target behavior, and analysis form routing/errors using DOM components
 and mocked API boundaries. They do not replace real browser acceptance testing.
 See [test plan and manual acceptance cases](docs/testing/test-plan.md). Automated
 browser end-to-end coverage and production-provider tests are not claimed.
-No GitHub Actions workflow is currently committed; run these checks before PR review.
+[GitHub Actions CI](.github/workflows/ci.yml) runs on pushes to `main` and pull
+requests targeting `main`. Its independent checks are `Backend checks`,
+`Frontend checks`, and `Production image`. Backend CI lints for Python correctness
+and runs the complete suite against a disposable Supabase database with all
+migrations applied. Frontend CI runs lint, application/test type checks, unit/UI
+tests, and a production build. Docker CI validates/builds the explicit production
+base and checks UID 10001 and excluded development artifacts. All use placeholder
+configuration; no repository secrets, publishing, or deployment are needed.
+
+Make those three checks required in the organization's `main` branch ruleset,
+require pull requests, and prevent direct pushes to enforce the merge gate.
+Committing a workflow alone does not configure branch protection.
 The [November 19 release checks](docs/testing/release-2026-11-19.md) record the
 local database suite, hosted Storage isolation checks and real-browser demo.
 

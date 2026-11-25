@@ -125,11 +125,40 @@ see [security review](../security-review.md) for the checks still needed.
 
 CLI reference: https://supabase.com/docs/reference/cli/supabase-db-push
 
-## 3. Run backend tests
+## 3. Build and run the production container
+
+Use Docker Compose 2.24.4 or newer. Copy the root `.env.example` to
+`backend/.env.production` and replace every local connection/auth URL, CORS
+origin, and required credential with the intended production values. Include
+SSL settings in the database URL as required by the provider. This ignored host
+file is loaded at runtime and excluded from the Docker build. It may be absent
+for CI config/build, which require no secrets; it must be configured before
+starting a deployed API.
+
+```bash
+docker compose -f docker-compose.yml config --quiet
+docker compose -f docker-compose.yml build
+docker compose -f docker-compose.yml up -d
+```
+
+Selecting `-f docker-compose.yml` is essential: plain `docker compose` merges the
+development override, which enables reload, source mounts and loopback ports.
+The production base publishes no host ports and has no local database service.
+Connect your TLS reverse proxy to the Compose network and route it to
+`backend:8000`. Configure ingress body limits/timeouts to match the API limits.
+
+The image runs as UID/GID 10001 with a read-only root filesystem, a bounded
+writable `/tmp`, dropped capabilities and a `/health` check. Its explicit runtime
+file allowlist excludes env files, tests, scripts, and development dependencies.
+Run migration/ingestion/maintenance commands separately from a checkout with its
+backend dependencies; do not expect scripts to be present in the runtime image.
+
+## 4. Run backend tests
 
 From `backend/`:
 
 ```bash
+python -m ruff check .
 python -m pytest -q
 ```
 
@@ -145,7 +174,14 @@ tests run; hosted targets are not permitted.
 object metadata policies using `SET LOCAL ROLE authenticated`; it rolls back
 all fixtures and requires a test role permitted to assume that role.
 
-## 4. Verify the deployed services
+The committed GitHub Actions workflow creates a disposable database using the
+pinned Supabase CLI and `.github/ci/supabase.toml`, then applies all migrations
+before running this suite. It needs no hosted project or repository secrets.
+Independent frontend and production-image jobs run in the same workflow. Require
+`Backend checks`, `Frontend checks`, and `Production image` in the `main` branch
+ruleset; workflow configuration does not change organization branch protections.
+
+## 5. Verify the deployed services
 
 Start the backend from `backend/` with `uvicorn main:app --host 0.0.0.0 --port 8000`
 (or the host's assigned port). Check `/health`: it must return HTTP 200 and

@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ErrorMessage, LoadingMessage, SLOW_SERVER_MESSAGE } from '../components/StatusMessage'
 import { useApi } from '../hooks/useApi'
 import { useSlowRequest } from '../hooks/useSlowRequest'
-import { analyzeDescription, getResumes, matchJob } from '../services/api'
+import { activeResume, analyzeDescription, getResumes, matchJob } from '../services/api'
 import { errorMessage } from '../utils/validation'
 
 const fieldClass = 'block w-full rounded-md border border-gray-300 bg-white px-3 py-2'
@@ -15,6 +15,7 @@ export default function AnalyzePage() {
   const requestedResume = params.get('resume')
   const navigate = useNavigate()
   const { data, error, retry } = useApi(getResumes)
+  const activeId = data ? activeResume(data)?.resume_id : undefined
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const slow = useSlowRequest(pending)
@@ -58,11 +59,12 @@ export default function AnalyzePage() {
                 key={requestedResume}
                 name="resume"
                 className={fieldClass}
-                defaultValue={data.items.find((resume) => resume.resume_id === requestedResume)?.resume_id}
+                defaultValue={data.items.find((resume) => resume.resume_id === requestedResume)?.resume_id ?? activeId}
               >
                 {data.items.map((resume) => (
                   <option key={resume.resume_id} value={resume.resume_id}>
-                    {resume.filename || 'Resume'} · {new Date(resume.created_at).toLocaleDateString()}
+                    {`${resume.filename || 'Resume'} · ${new Date(resume.created_at).toLocaleDateString()}${
+                      resume.resume_id === activeId ? ' (active)' : ''}`}
                   </option>
                 ))}
               </select>

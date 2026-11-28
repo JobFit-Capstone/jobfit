@@ -3,7 +3,6 @@ import { Navigate } from 'react-router-dom'
 import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
 import { useAuth } from '../context/AuthContext'
 import { getResumes } from '../services/api'
-import { clearLastResume, saveLastResume } from '../services/lastResume'
 import { errorMessage } from '../utils/validation'
 
 export default function LandingPage() {
@@ -20,14 +19,7 @@ export default function LandingPage() {
     getResumes().then(({ items }) => {
       if (!active) return
       setError(null)
-      // The backend returns the user's resumes newest first.
-      const latest = items[0]
-      if (latest) {
-        saveLastResume(userId, { id: latest.resume_id, filename: latest.filename ?? 'Resume' })
-      } else {
-        clearLastResume(userId)
-      }
-      setDestination({ userId, path: latest ? '/jobs' : '/upload' })
+      setDestination({ userId, path: items.length > 0 ? '/jobs' : '/upload' })
     }).catch((requestError) => {
       if (active) setError(errorMessage(requestError, 'Could not check your resumes. Please try again.'))
     })

@@ -52,6 +52,8 @@ export interface ResumeListResponse {
     filename: string | null
     created_at: string
   }[]
+  // Used for job matching: the resume chosen on the profile, else the newest.
+  active_resume_id: string | null
 }
 
 export interface JobSearchResponse {

@@ -84,7 +84,7 @@ describe('resume editor user flow', () => {
 
   it('sends the current document and selected job IDs through the editor hook', async () => {
     const { result } = renderHook(() => useResumeEditor({
-      resumeId: 'resume-1', userId: 'owner-1', opened, targetJob: target, singlePage: true,
+      resumeId: 'resume-1', opened, targetJob: target, singlePage: true,
     }))
     await act(async () => { await result.current.send('Tailor to this job.') })
     expect(streamEditorChat).toHaveBeenCalledWith('resume-1', expect.objectContaining({

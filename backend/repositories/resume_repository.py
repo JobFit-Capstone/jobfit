@@ -59,6 +59,16 @@ class ResumeRepository:
     )
     return result.scalar_one_or_none()
 
+  async def share_lock_owned_resume(self, resume_id: UUID, user_id: UUID) -> Resume | None:
+    # KEY SHARE keeps the row from being deleted until commit, so a reference
+    # written in this transaction cannot fail its foreign key check.
+    result = await self.db.execute(
+      select(Resume)
+      .where(Resume.id == resume_id, Resume.user_id == user_id)
+      .with_for_update(read=True, key_share=True)
+    )
+    return result.scalar_one_or_none()
+
   async def delete_resume(self, resume_id: UUID, user_id: UUID) -> bool:
     # resume_sections.resume_id is ON DELETE CASCADE, so the database removes the sections
     result = await self.db.execute(

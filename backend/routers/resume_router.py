@@ -1,11 +1,11 @@
 from uuid import UUID
 
 from auth.dependencies import get_current_profile_id
-from dtos.resume_dtos import ResumeListItem, ResumeListResponse, ResumeUploadResponse
+from dtos.resume_dtos import ResumeListResponse, ResumeUploadResponse
 from fastapi import APIRouter, Depends, HTTPException, Response, Request, status
-from repositories.resume_repository import ResumeRepository, resume_repository
 from services.resume_service import MAX_UPLOAD_BYTES, ResumeService, resume_service
 from services.resume_deletion_service import ResumeDeletionService, resume_deletion_service
+from services.resume_selection_service import ResumeSelectionService, resume_selection_service
 from libraries.uploads import pdf_upload_openapi
 from services.resume_pdf_service import ResumePdfService, resume_pdf_service
 
@@ -15,17 +15,19 @@ router = APIRouter(prefix="/api/resumes", tags=["resumes"])
 @router.get("", response_model=ResumeListResponse)
 async def list_resumes(
     profile_id: UUID = Depends(get_current_profile_id),
-    repository: ResumeRepository = Depends(resume_repository),
+    service: ResumeSelectionService = Depends(resume_selection_service),
 ) -> ResumeListResponse:
-    resumes = await repository.get_resumes_by_user(profile_id)
-    return ResumeListResponse(items=[
-        ResumeListItem(
-            resume_id=resume.id,
-            filename=resume.file_name,
-            created_at=resume.created_at,
-        )
-        for resume in resumes
-    ])
+    return await service.list_resumes(profile_id)
+
+
+@router.put("/{resume_id}/active", status_code=status.HTTP_204_NO_CONTENT)
+async def set_active_resume(
+    resume_id: UUID,
+    profile_id: UUID = Depends(get_current_profile_id),
+    service: ResumeSelectionService = Depends(resume_selection_service),
+) -> Response:
+    await service.set_active_resume(resume_id, profile_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

@@ -116,7 +116,8 @@ and automatic application submission are outside the implemented scope.
 
 ## FR-13 — Recommend jobs
 
-- Preconditions: the latest resume has a usable vector and compatible shared jobs exist.
+- Preconditions: the active resume (chosen on the profile, else the newest) has a usable
+  vector and compatible shared jobs exist.
 - Behavior: retrieve up to 100 vector candidates with HNSW (configurable exact mode),
   validate content freshness, and rank candidates by FR-09. Underfilled ANN lists retry exact search.
 - Postconditions: display personalized For You results, or clear empty/unavailable states.

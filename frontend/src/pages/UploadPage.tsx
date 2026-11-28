@@ -7,7 +7,6 @@ import { useAuth } from '../context/AuthContext'
 import { uploadResume } from '../services/api'
 import { pdfRejectionReason } from '../services/pdfUpload'
 import { storeResumePdf } from '../services/resumeStorage'
-import { saveLastResume } from '../services/lastResume'
 import type { ResumeUploadResponse } from '../types/api'
 import { errorMessage } from '../utils/validation'
 
@@ -67,14 +66,12 @@ export default function UploadPage() {
   }
 
   async function upload() {
-    const userId = session?.user.id
-    if (!file || !userId) return
+    if (!file || !session) return
     setStatus('uploading')
     setProgress(0)
     setUploadError(null)
     try {
       const resume = await uploadResume(file, setProgress)
-      saveLastResume(userId, { id: resume.resume_id, filename: resume.filename ?? file.name })
       setResult(resume)
       setStatus('success')
       await savePdf(resume.resume_id, file)

@@ -104,7 +104,7 @@ def test_get_job_rejects_non_uuid(client):
     ("JavaScript, Python and SQL", "Java, Python and SQL", ["python", "sql"], ["java"]),
     ("JS, Python3 and Postgres", "JavaScript, Python and PostgreSQL", ["javascript", "postgresql", "python"], []),
 ])
-def test_job_skill_overlap_uses_the_selected_or_latest_owned_resume(
+def test_job_skill_overlap_uses_the_selected_or_active_owned_resume(
     client, monkeypatch, use_selected_resume, resume_text, posting, matching, missing,
 ):
     from auth.dependencies import get_current_profile_id
@@ -113,7 +113,7 @@ def test_job_skill_overlap_uses_the_selected_or_latest_owned_resume(
     client.app.dependency_overrides[get_current_profile_id] = lambda: user_id
     resume = SimpleNamespace(id=resume_id, raw_text=resume_text, file_name="resume.pdf")
 
-    def latest_resume(self, owner):
+    def active_resume(self, owner):
         assert not use_selected_resume
         assert owner == user_id
         return resume
@@ -123,7 +123,7 @@ def test_job_skill_overlap_uses_the_selected_or_latest_owned_resume(
         assert (selected, owner) == (resume_id, user_id)
         return resume
 
-    monkeypatch.setattr(job_router.MatchRepository, "latest_resume", latest_resume)
+    monkeypatch.setattr(job_router.MatchRepository, "active_resume", active_resume)
     monkeypatch.setattr(job_router.MatchRepository, "owned_resume", owned_resume)
     monkeypatch.setattr(
         job_router, "fetch_job",
@@ -147,7 +147,7 @@ def test_job_skill_overlap_handles_missing_resumes(client, monkeypatch):
 
     client.app.dependency_overrides[get_current_profile_id] = uuid.uuid4
     monkeypatch.setattr(job_router, "fetch_job", lambda db, job_id: SimpleNamespace(is_active=True))
-    monkeypatch.setattr(job_router.MatchRepository, "latest_resume", lambda self, user_id: None)
+    monkeypatch.setattr(job_router.MatchRepository, "active_resume", lambda self, user_id: None)
     monkeypatch.setattr(job_router.MatchRepository, "owned_resume", lambda self, resume_id, user_id: None)
     path = f"/api/jobs/{uuid.uuid4()}/skill-overlap"
 

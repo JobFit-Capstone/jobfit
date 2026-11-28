@@ -1,31 +1,25 @@
 import { useState } from 'react'
-import { useAuth } from '../context/AuthContext'
-import { ApiError, getResumes, matchJob } from '../services/api'
-import { loadLastResume } from '../services/lastResume'
+import { ApiError, activeResume, getResumes, matchJob } from '../services/api'
 import type { JobMatch } from '../types/api'
 import { errorMessage } from '../utils/validation'
 
 export default function CompareResumeButton({ jobId }: { jobId: string }) {
-  const { session } = useAuth()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<JobMatch | null>(null)
   const [filename, setFilename] = useState('')
 
   async function compare() {
-    if (!session) return
     setLoading(true)
     setError(null)
     setResult(null)
     try {
-      const { items } = await getResumes()
-      const selected = loadLastResume(session.user.id)
-      const resume = items.find((item) => item.resume_id === selected?.id) ?? items[0]
+      const resume = activeResume(await getResumes())
       if (!resume) {
         setError('Upload a resume first, then return here to compare it.')
         return
       }
-      setFilename(resume.filename ?? 'your latest resume')
+      setFilename(resume.filename ?? 'your active resume')
       setResult(await matchJob(resume.resume_id, jobId))
     } catch (requestError) {
       setError(requestError instanceof ApiError && requestError.status === 409

@@ -6,7 +6,6 @@ import { useAuth } from '../context/AuthContext'
 import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
 import { useApi } from '../hooks/useApi'
 import { deleteResume, getResumes } from '../services/api'
-import { clearLastResume, loadLastResume } from '../services/lastResume'
 import { errorMessage } from '../utils/validation'
 
 export default function DocumentsPage() {
@@ -17,8 +16,7 @@ export default function DocumentsPage() {
   const [failure, setFailure] = useState<string | null>(null)
 
   async function remove(id: string, filename: string) {
-    const userId = session?.user.id
-    if (!userId || deleting) return
+    if (deleting) return
     if (!window.confirm(`Permanently delete ${filename} and its associated analyses?`)) return
 
     setDeleting(id)
@@ -26,8 +24,7 @@ export default function DocumentsPage() {
     setPreviewId((current) => current === id ? null : current)
     try {
       await deleteResume(id)
-      if (loadLastResume(userId)?.id === id) clearLastResume(userId)
-      setData((current) => current && { items: current.items.filter((item) => item.resume_id !== id) })
+      setData((current) => current && { ...current, items: current.items.filter((item) => item.resume_id !== id) })
     } catch (reason) {
       setFailure(errorMessage(reason, 'Could not delete this resume. Please try again.'))
     } finally {

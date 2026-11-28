@@ -19,7 +19,7 @@ async function loadRecommendations() {
     return await getJobsForYou()
   } catch (error) {
     if (error instanceof ApiError && error.status === 409) {
-      throw new Error('Resume matching is unavailable for your latest resume. You can still search for jobs above.')
+      throw new Error('Resume matching is unavailable for your active resume. You can still search for jobs above.')
     }
     throw error
   }
@@ -43,7 +43,11 @@ export default function ForYouJobs() {
           <h2 id="for-you-heading" className="flex items-center gap-2 text-xl font-semibold">
             <Sparkles size={20} aria-hidden /> For You
           </h2>
-          {resume && <p className="text-sm text-gray-600">Based on {resume.filename || 'your latest resume'}</p>}
+          {resume && (
+            <p className="text-sm text-gray-600">
+              Based on {resume.filename || 'your active resume'} · <Link to="/profile" aria-label="Change active resume" className="underline">Change</Link>
+            </p>
+          )}
         </div>
         {jobs.length > 0 && (
           <label className="flex items-center gap-2 text-sm">

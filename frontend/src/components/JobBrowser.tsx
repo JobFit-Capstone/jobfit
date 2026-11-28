@@ -81,7 +81,7 @@ function ResumeSkillOverlap({ jobId, resumeId }: { jobId: string; resumeId?: str
       ) : (
         <>
           <p className="text-sm text-slate-600">
-            Compared with <span className="font-medium text-slate-900">{overlap.resume_filename || (resumeId ? 'the selected resume' : 'your latest upload')}</span>
+            Compared with <span className="font-medium text-slate-900">{overlap.resume_filename || (resumeId ? 'the selected resume' : 'your active resume')}</span>
           </p>
           {total > 0 ? (
             <ul className="flex flex-wrap gap-2 text-sm">

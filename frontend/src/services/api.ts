@@ -147,6 +147,15 @@ export function getResumes(): Promise<ResumeListResponse> {
   return request<ResumeListResponse>('/api/resumes')
 }
 
+// Falls back to the newest resume if the server has no active resume to report.
+export function activeResume({ items, active_resume_id }: ResumeListResponse) {
+  return items.find((item) => item.resume_id === active_resume_id) ?? items[0]
+}
+
+export function setActiveResume(resumeId: string) {
+  return request<void>(`/api/resumes/${encodeURIComponent(resumeId)}/active`, { method: 'PUT' })
+}
+
 export const getProfile = () => request<Profile>('/api/profile')
 
 export function updateProfile(changes: ProfileUpdate) {
@@ -256,8 +265,7 @@ export async function streamEditorChat(
 }
 
 export async function getJobsForYou() {
-  const { items: resumes } = await getResumes()
-  const resume = resumes[0]
+  const resume = activeResume(await getResumes())
   if (!resume) return { resume: null, jobs: [] }
 
   const { items: jobs } = await request<{ items: JobMatch[] }>(

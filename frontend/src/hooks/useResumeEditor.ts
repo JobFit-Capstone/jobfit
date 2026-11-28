@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { renderResumePdf, streamEditorChat, uploadResume } from '../services/api'
-import { saveLastResume } from '../services/lastResume'
 import { storeResumePdf } from '../services/resumeStorage'
 import type { JobOut } from '../types/api'
 import type { ChatTurn, DocumentEdit, EditorDocumentResponse, ResumeBlock } from '../types/editor'
@@ -75,13 +74,12 @@ function historyFrom(messages: ChatMessage[]): ChatTurn[] {
 
 interface Options {
   resumeId: string
-  userId: string
   opened: EditorDocumentResponse
   targetJob?: JobOut
   singlePage: boolean
 }
 
-export function useResumeEditor({ resumeId, userId, opened, targetJob, singlePage }: Options) {
+export function useResumeEditor({ resumeId, opened, targetJob, singlePage }: Options) {
   const [tracked, setTracked] = useState<TrackedDocument>(() => emptyTracking(opened.document.blocks))
   const [messages, setMessages] = useState<ChatMessage[]>(() => [{
     id: 'welcome',
@@ -162,7 +160,6 @@ export function useResumeEditor({ resumeId, userId, opened, targetJob, singlePag
       const pdf = await renderResumePdf(resumeId, { blocks: content }, singlePage)
       const file = new File([pdf], name, { type: 'application/pdf' })
       const uploaded = await uploadResume(file, () => {})
-      saveLastResume(userId, { id: uploaded.resume_id, filename: uploaded.filename ?? name })
       setSavedJson(JSON.stringify(content))
       try {
         await storeResumePdf(uploaded.resume_id, file)
@@ -178,7 +175,7 @@ export function useResumeEditor({ resumeId, userId, opened, targetJob, singlePag
       savingRef.current = false
       setSaving(false)
     }
-  }, [autoFilename, filename, notify, resumeId, singlePage, userId])
+  }, [autoFilename, filename, notify, resumeId, singlePage])
 
   const send = useCallback(async (raw: string) => {
     const text = raw.trim()

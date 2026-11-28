@@ -115,6 +115,17 @@ describe('questions from the AI editor', () => {
     expect(view.callbacks.onAnswer).toHaveBeenCalledWith('turn-1', ['Yes, at work', 'About 2,000'])
   })
 
+  it('wraps long answers, sends on Enter, and adds a line on Shift+Enter', async () => {
+    const user = userEvent.setup()
+    const view = mount({ messages: [asked], pendingQuestionsId: 'turn-1' })
+    const answer = screen.getByRole('textbox', { name: 'Answer to: How many users did the API serve?' })
+    expect(answer.tagName).toBe('TEXTAREA')
+
+    await user.type(answer, 'About 2,000{Shift>}{Enter}{/Shift}mostly students{Enter}')
+
+    expect(view.callbacks.onAnswer).toHaveBeenCalledWith('turn-1', ['', 'About 2,000\nmostly students'])
+  })
+
   it('shows sent answers read-only, with skipped questions marked', () => {
     mount({ messages: [{ ...asked, answers: ['No', ''] }] })
     expect(screen.queryByRole('button', { name: 'Send answers' })).not.toBeInTheDocument()

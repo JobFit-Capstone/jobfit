@@ -32,6 +32,7 @@ import {
 
 import type { JobOut } from "../../types/api";
 import type { AgentQuestion } from "../../types/editor";
+import AutoGrowTextarea from "./AutoGrowTextarea";
 
 const SUGGESTIONS = [
   { label: "General cleanup", text: CLEANUP_PROMPT },
@@ -219,9 +220,9 @@ function QuestionCard({
       </p>
       {questions.map((item, index) => (
         <fieldset key={index} disabled={!answerable} className="min-w-0 space-y-1.5">
-          <legend className="font-medium text-gray-900">{item.question}</legend>
+          <legend className="max-w-full whitespace-normal break-words font-medium text-gray-900">{item.question}</legend>
           {sent ? (
-            <p className="text-gray-700">{answers[index]?.trim() || "Skipped"}</p>
+            <p className="whitespace-pre-wrap break-words text-gray-700">{answers[index]?.trim() || "Skipped"}</p>
           ) : (
             <>
               {item.options.length > 0 && (
@@ -234,7 +235,7 @@ function QuestionCard({
                         type="button"
                         aria-pressed={chosen}
                         onClick={() => setAnswer(index, chosen ? "" : option)}
-                        className={`rounded-full border px-2.5 py-1 text-xs disabled:opacity-60 ${chosen ? "border-indigo-600 bg-indigo-600 text-white" : "border-indigo-200 bg-white text-indigo-900 enabled:hover:bg-indigo-100"}`}
+                        className={`max-w-full rounded-2xl border px-2.5 py-1 text-left text-xs break-words disabled:opacity-60 ${chosen ? "border-indigo-600 bg-indigo-600 text-white" : "border-indigo-200 bg-white text-indigo-900 enabled:hover:bg-indigo-100"}`}
                       >
                         {option}
                       </button>
@@ -243,14 +244,21 @@ function QuestionCard({
                 </div>
               )}
               {answerable && (
-                <input
-                  type="text"
+                <AutoGrowTextarea
                   value={draft[index]}
                   onChange={(event) => setAnswer(index, event.target.value)}
+                  onKeyDown={(event) => {
+                    // Enter sends, as in the main chat; Shift+Enter starts a new line.
+                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      event.currentTarget.form?.requestSubmit();
+                    }
+                  }}
                   aria-label={`Answer to: ${item.question}`}
                   placeholder={item.options.length ? "Or type your own answer" : "Type your answer"}
                   maxLength={500}
-                  className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-gray-500"
+                  maxHeight={120}
+                  className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm leading-snug outline-none focus:border-gray-500"
                 />
               )}
             </>

@@ -11,6 +11,7 @@ import {
 import type { ResumeBlock } from "../../types/editor";
 import {
   dismissRemoved,
+  editBlock,
   highlightOf,
   markReviewed,
   moveBack,
@@ -295,7 +296,7 @@ export default function ResumePreview({
                 {...(highlight
                   ? changeAnchorProps(
                       { type: "block", id: block.id },
-                      `${highlight} block: ${block.text}. Show versions`,
+                      `${highlight} block: ${block.text}. Edit or show versions`,
                     )
                   : {})}
               >
@@ -317,6 +318,7 @@ export default function ResumePreview({
           onRestoreVersion={(version) =>
             act((current) => restoreVersion(current, version))
           }
+          onEditBlock={(block) => act((current) => editBlock(current, block))}
           onRemoveAddition={(id) => act((current) => removeBlock(current, id))}
           onMoveBack={(id, fromAfterId) =>
             act((current) => moveBack(current, id, fromAfterId))

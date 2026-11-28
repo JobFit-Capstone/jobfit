@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  emptyTracking, groupIds, highlightOf, markReviewed, moveBack, restoreRemoved,
+  editBlock, emptyTracking, groupIds, highlightOf, markReviewed, moveBack, restoreRemoved,
   restoreVersion, trackEdit, versionsOf,
 } from '../src/utils/resumeDocument.ts'
 
@@ -50,4 +50,28 @@ test('a newly received edit is highlighted after earlier changes were reviewed',
   assert.equal(highlightOf(state, 'bullet'), null)
   state = trackEdit(state, edit({ id: 'edit-2', before: first, block: { ...first, text: 'Built a tested API.' } }), 'ai')
   assert.equal(highlightOf(state, 'bullet'), 'edited')
+})
+
+test('a hand edit joins the version history and can be reverted', () => {
+  const original = block('bullet', 'bullet', 'Built an API.')
+  let state = trackEdit(emptyTracking([original]),
+    edit({ before: original, block: { ...original, text: 'Built a Python API.' } }), 'ai')
+
+  state = editBlock(state, { ...original, text: 'Built a Python API for 2,000 users.' })
+
+  assert.equal(state.blocks[0].text, 'Built a Python API for 2,000 users.')
+  // Your own edit needs no review, so the line is no longer highlighted.
+  assert.equal(highlightOf(state, 'bullet'), null)
+  const versions = versionsOf(state, 'bullet')
+  assert.deepEqual(versions.map((v) => [v.source, v.label]),
+    [['original', 'Original'], ['ai', 'Clarified evidence'], ['you', 'Edited']])
+  state = restoreVersion(state, { ...versions[1].block, id: 'bullet' })
+  assert.equal(state.blocks[0].text, 'Built a Python API.')
+})
+
+test('an unchanged or unknown block is not recorded as an edit', () => {
+  const original = block('bullet', 'bullet', 'Built an API.')
+  const state = emptyTracking([original])
+  assert.equal(editBlock(state, { ...original }), state)
+  assert.equal(editBlock(state, block('missing', 'bullet', 'x')), state)
 })

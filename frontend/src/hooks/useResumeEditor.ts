@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { renderResumePdf, streamEditorChat, uploadResume } from '../services/api'
 import { storeResumePdf } from '../services/resumeStorage'
 import type { JobOut } from '../types/api'
-import type { ChatTurn, DocumentEdit, EditorDocumentResponse, ResumeBlock } from '../types/editor'
+import type { AgentQuestion, ChatTurn, DocumentEdit, EditorDocumentResponse, ResumeBlock } from '../types/editor'
 import { emptyTracking, trackEdit, type TrackedDocument } from '../utils/resumeDocument'
 import { errorMessage } from '../utils/validation'
 
@@ -35,6 +35,9 @@ export interface ChatMessage {
   undone?: boolean
   tone?: 'success' | 'error'
   link?: { to: string; label: string }
+  // Questions the AI asked, and the user's answers once sent ('' = skipped).
+  questions?: AgentQuestion[]
+  answers?: string[]
 }
 
 // "save resume", "/save", or "save resume as Acme SWE".
@@ -43,6 +46,18 @@ const SAVE_COMMAND = /^\/?save(?:\s+(?:my\s+|the\s+)?resume)?(?:\s+as\s+["“']?
 export function parseSaveCommand(text: string): { filename: string | null } | null {
   const match = SAVE_COMMAND.exec(text.trim())
   return match ? { filename: match[1]?.trim() || null } : null
+}
+
+// The user's answers, sent as their next message. The questions are repeated so
+// the reply stands on its own in the conversation.
+export function formatAnswers(questions: AgentQuestion[], answers: string[]): string {
+  return ['Answers to your questions:', ...questions.map((question, index) =>
+    `${index + 1}. ${question.question}\n${answers[index]?.trim() || '(skipped)'}`)].join('\n')
+}
+
+function describeQuestions(questions: AgentQuestion[]): string {
+  return questions.map((question, index) => `${index + 1}. ${question.question}` +
+    (question.options.length ? ` (options: ${question.options.join(' / ')})` : '')).join(' ')
 }
 
 export function jobLabel(job: JobOut): string {
@@ -66,7 +81,8 @@ function historyFrom(messages: ChatMessage[]): ChatTurn[] {
         ? `\n\n[Edits you made: ${message.edits.map((edit) => `${edit.reason} (${edit.blockId})`).join('; ')}]`
         : ''
       const undone = message.undone ? '\n[The user undid these edits.]' : ''
-      const content = `${message.content.trim()}${edits}${undone}`.trim() || '(No reply)'
+      const asked = message.questions?.length ? `\n\n[You asked the user: ${describeQuestions(message.questions)}]` : ''
+      const content = `${message.content.trim()}${edits}${undone}${asked}`.trim() || '(No reply)'
       return { role: 'assistant', content: content.slice(0, MAX_TURN_CHARS) }
     })
     .slice(-HISTORY_TURNS)
@@ -236,6 +252,9 @@ export function useResumeEditor({ resumeId, opened, targetJob, singlePage }: Opt
           case 'save':
             outcome.save = { filename: event.filename }
             break
+          case 'questions':
+            patchMessage(turnId, () => ({ questions: event.questions }))
+            break
           case 'done':
             outcome.blocks = event.document.blocks
             // The server's copy is authoritative; it matches the edits already shown.
@@ -258,6 +277,18 @@ export function useResumeEditor({ resumeId, opened, targetJob, singlePage }: Opt
   }, [notify, opened.ai_enabled, patchMessage, resumeId, save, singlePage, targetJobs])
 
   const stop = useCallback(() => abortRef.current?.abort(), [])
+
+  // Questions stay answerable until the user sends something else.
+  const lastUserIndex = messages.map((message) => message.role).lastIndexOf('user')
+  const pendingQuestionsId = streaming ? null : messages.find((message, index) =>
+    index > lastUserIndex && message.questions?.length && !message.answers)?.id ?? null
+
+  const answer = useCallback(async (turnId: string, answers: string[]) => {
+    const message = messagesRef.current.find((item) => item.id === turnId)
+    if (!message?.questions || message.answers || abortRef.current) return
+    patchMessage(turnId, () => ({ answers }))
+    await send(formatAnswers(message.questions, answers))
+  }, [patchMessage, send])
 
   // Only the latest AI turn can be undone, since later turns build on it.
   const undoableTurnId = streaming ? null
@@ -298,6 +329,8 @@ export function useResumeEditor({ resumeId, opened, targetJob, singlePage }: Opt
     lastEdit,
     undoableTurnId,
     undoTurn,
+    pendingQuestionsId,
+    answer,
     targetJobs,
     addTargetJob,
     removeTargetJob,

@@ -205,7 +205,7 @@ def test_request_keeps_system_prompt_and_tools_fixed_and_document_in_the_last_me
 
 def test_tool_schemas_match_input_models():
     names = {t["name"] for t in TOOLS}
-    assert names == {"update_block", "insert_block", "delete_block", "move_block", "save_resume"}
+    assert names == {"update_block", "insert_block", "delete_block", "move_block", "save_resume", "ask_user"}
     for t in TOOLS:
         assert t["input_schema"]["additionalProperties"] is False
 
@@ -227,3 +227,50 @@ def test_loop_stops_after_the_round_limit(sample_document):
 
     assert events[-2]["type"] == "error" and "too many steps" in events[-2]["message"]
     assert len(client.requests) == MAX_ROUNDS
+
+
+def test_ask_user_ends_the_turn_after_applying_earlier_edits(sample_document):
+    questions = [
+        {"question": "Have you used Kubernetes?", "options": ["Yes, at work", "Only in projects", "No"]},
+        {"question": "How many users did the API serve?"},
+    ]
+    client = FakeClient(response(
+        "tool_use",
+        text("I tightened your summary. Two questions before I tailor the rest:"),
+        tool("t1", "update_block", {"block_id": "b4", "text": "Backend engineer.", "reason": "Tightened"}),
+        tool("t2", "ask_user", {"questions": questions}),
+    ))
+
+    events = run(ResumeEditAgent(client, "claude-test"), sample_document, "Tailor it")
+
+    assert [event["type"] for event in events] == ["text", "edit", "questions", "done"]
+    assert events[2]["questions"] == [
+        {"question": "Have you used Kubernetes?", "options": ["Yes, at work", "Only in projects", "No"]},
+        {"question": "How many users did the API serve?", "options": []},
+    ]
+    done = events[-1]
+    assert done["reply"].startswith("I tightened your summary.")
+    assert {b["id"]: b["text"] for b in done["document"]["blocks"]}["b4"] == "Backend engineer."
+    # The question waits for the user: the loop does not continue on its own.
+    assert len(client.requests) == 1
+
+
+def test_invalid_questions_are_returned_to_claude_and_the_turn_continues(sample_document):
+    too_many = [{"question": f"Question {index}?"} for index in range(4)]
+    client = FakeClient(
+        response("tool_use", tool("t1", "ask_user", {"questions": too_many})),
+        response("end_turn", text("Done.")),
+    )
+
+    events = run(ResumeEditAgent(client, "claude-test"), sample_document)
+
+    assert [event["type"] for event in events] == ["text", "done"]
+    [result] = client.requests[1]["messages"][-1]["content"]
+    assert result["is_error"] and "questions" in result["content"]
+
+
+def test_system_prompt_lets_user_answers_count_as_facts():
+    from services.resume_edit_agent import SYSTEM_PROMPT
+
+    assert "what the user has told you in this conversation" in SYSTEM_PROMPT
+    assert "call ask_user" in SYSTEM_PROMPT

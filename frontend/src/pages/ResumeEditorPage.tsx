@@ -277,7 +277,9 @@ function ResumeEditor({ resumeId, opened, targetJob, initialPrompt }: {
             targetJobs={editor.targetJobs}
             maxTargetJobs={editor.maxTargetJobs}
             undoableTurnId={editor.undoableTurnId}
+            pendingQuestionsId={editor.pendingQuestionsId}
             onSend={(text) => void editor.send(text)}
+            onAnswer={(turnId, answers) => void editor.answer(turnId, answers)}
             onStop={editor.stop}
             onAddJob={editor.addTargetJob}
             onRemoveJob={editor.removeTargetJob}

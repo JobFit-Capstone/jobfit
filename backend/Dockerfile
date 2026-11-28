@@ -1,14 +1,21 @@
-FROM python:3.11-slim AS dependencies
+FROM python:3.11-slim AS base
+
+# Keep the base interpreter's packaging tools patched as well as the venv's.
+RUN python -m pip install --no-cache-dir --upgrade pip==26.3 setuptools==84.1.0
+
+
+FROM base AS dependencies
 
 ENV VIRTUAL_ENV=/opt/venv
 ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
 
 RUN python -m venv "${VIRTUAL_ENV}"
+RUN python -m pip install --no-cache-dir --upgrade pip==26.3 setuptools==84.1.0
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --no-compile -r /tmp/requirements.txt
 
 
-FROM python:3.11-slim AS runtime
+FROM base AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

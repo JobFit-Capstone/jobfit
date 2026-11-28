@@ -53,3 +53,58 @@ The one-off [November 19 release pass](release-2026-11-19.md) exercised a real
 Chromium browser, local Supabase Auth/Storage, the FastAPI server and real Voyage
 calls. Separately, two temporary hosted accounts exercised Storage HTTP policies.
 This is recorded acceptance evidence, not a continuously running E2E test suite.
+
+## Develop-to-main release gate — November 28, 2026
+
+Decision: **GO for the source merge**, with the validated release fixes included.
+The candidate starts from `develop` merge `17b5503`; `main` at `91615dd` is its
+ancestor. The remote heads were checked before the gate and the audit scope was
+`git diff main...develop`, together with the release fixes in this checkout.
+This decision does not certify a hosted deployment.
+
+### Previous critical blockers
+
+| Blocker | Result and evidence |
+| --- | --- |
+| Upload limits and auth before multipart | PASS. Tests reject missing tokens before parser/spool activity, reject oversized declared and streamed/lying-length bodies before multipart receives file data, and retain PDF validation and worker deadlines. Covered by `tests/resumes/test_router.py`, `test_pdf_upload.py` and editor router tests. |
+| Database parameters and exception-log privacy | PASS. Synchronous/asynchronous production engines retain `hide_parameters=True`; synthetic PII is absent from database/provider responses and exception logs, without logged tracebacks. Covered by `tests/test_database_config.py`, `test_provider_logging.py` and editor-agent tests. |
+| Ingestion error isolation | PASS. Malformed listings, persistence failures and failed boards preserve valid siblings; incomplete snapshots do not deactivate missing jobs. Covered by `tests/ingestion/test_ingest_orchestrator.py` and `test_persistence_isolation.py`. |
+| Voyage retries and stale-vector backfill | PASS. Retries have explicit timeouts, bounded attempts/backoff and no nested SDK retries; provider outages do not trigger bisection storms. Legacy non-null stale hashes, model changes and null hashes are selected, with scanning beyond current rows and exclusion of private/inactive jobs. Covered by `tests/ingestion/test_embeddings.py` and `test_stale_embeddings.py`. |
+| Server-side PDF deletion | PASS. Ownership is established before privileged Storage access, Storage deletion precedes database deletion/commit, Storage failure retains the row for retry, and concurrent/delayed PDF uploads are serialized or rejected. Covered by `tests/resumes/test_deletion.py`, `test_pdf_upload.py`, database integration and Storage policy tests. |
+| Production/development Docker separation | PASS. Rendered production config has no published host ports, source mounts, reload command or local database; it uses production env configuration, UID 10001, read-only root and dropped capabilities. Explicit development overrides restore reload, a source bind mount, development env configuration and loopback-only ports. |
+
+### Full validation
+
+- Backend: all **366 tests passed, zero skips**, against a freshly migrated,
+  disposable Supabase PostgreSQL database. The full suite passed on the host and
+  again under the production image's **Python 3.11**. Ruff also passed in both
+  environments. The container run used a source-only, read-only snapshot and
+  temporary test tools, without changing the shipped application dependencies.
+- Frontend: clean **Node 24** `npm ci`, linter, test type check, **14 utility and
+  46 UI tests**, application type check and production build all passed. Host
+  checks passed as well. CI placeholder settings were used; no local env files
+  or existing node_modules were copied into the clean container.
+- All 13 migrations applied successfully. Active-resume tests verify ownership
+  through the API and direct authenticated SQL, deletion fallback, Storage-failure
+  preservation, upgrade data preservation and HTTP 503 for a missing active-resume
+  column. No test database fixtures were written to hosted Supabase.
+- The final production image built and passed import/spaCy checks under UID 10001,
+  a read-only root, dropped capabilities, no network and a bounded temporary
+  filesystem. Runtime env files, tests, scripts and development tools were absent.
+  Both system and virtualenv packaging tools were verified as patched.
+- The browser configuration/build/commit secret scan reported zero findings.
+  Clean frontend installation reported zero npm advisories. The production Python
+  inventory's zero-advisory result is recorded in the
+  [November 28 security audit](../security-review.md#develop-audit--november-28-2026).
+- Git whitespace checks passed. The only backend warning was an upstream
+  Starlette TestClient deprecation warning; no tests failed or skipped.
+
+The release fixes include missing-column health detection, permanent active-resume
+database regression coverage, CI for `develop`, patched Docker packaging tools and
+the documented migration-before-backend deployment sequence. No additional critical
+blocker regression was found during this gate.
+
+GitHub-hosted required checks must still pass on the pushed PR commit. Before the
+first backend deployment, review/apply the intended Supabase migrations and perform
+the hosted/browser acceptance steps above. Those operational steps remain separate
+from this source-merge decision; this gate did not merge or deploy the application.

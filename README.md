@@ -316,8 +316,8 @@ prompt/target behavior, and analysis form routing/errors using DOM components
 and mocked API boundaries. They do not replace real browser acceptance testing.
 See [test plan and manual acceptance cases](docs/testing/test-plan.md). Automated
 browser end-to-end coverage and production-provider tests are not claimed.
-[GitHub Actions CI](.github/workflows/ci.yml) runs on pushes to `main` and pull
-requests targeting `main`. Its independent checks are `Backend checks`,
+[GitHub Actions CI](.github/workflows/ci.yml) runs on pushes to `main` and `develop`
+and pull requests targeting either branch. Its independent checks are `Backend checks`,
 `Frontend checks`, and `Production image`. Backend CI lints for Python correctness
 and runs the complete suite against a disposable Supabase database with all
 migrations applied. Frontend CI runs lint, application/test type checks, unit/UI
@@ -325,7 +325,7 @@ tests, and a production build. Docker CI validates/builds the explicit productio
 base and checks UID 10001 and excluded development artifacts. All use placeholder
 configuration; no repository secrets, publishing, or deployment are needed.
 
-Make those three checks required in the organization's `main` branch ruleset,
+Make those three checks required in the organization's `main` and `develop` branch rulesets,
 require pull requests, and prevent direct pushes to enforce the merge gate.
 Committing a workflow alone does not configure branch protection.
 The [November 19 release checks](docs/testing/release-2026-11-19.md) record the

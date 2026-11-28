@@ -88,6 +88,135 @@ def test_health_and_cached_search_use_migrated_schema(client):
     assert response.json()["live_status"] == "local_only"
 
 
+def test_health_rejects_missing_active_resume_column(database, monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    with database.connect() as connection:
+        transaction = connection.begin()
+        try:
+            connection.execute(text('ALTER TABLE profiles DROP COLUMN active_resume_id'))
+            monkeypatch.setattr(main, 'sync_engine', SimpleNamespace(
+                connect=lambda: nullcontext(connection)))
+            response = TestClient(main.app).get('/health')
+            assert response.status_code == 503
+            assert response.json()['database'] == 'ok'
+            assert response.json()['schema'] == 'unavailable'
+        finally:
+            transaction.rollback()
+
+
+@pytest.fixture
+def selection_rows(client, database):
+    http, owner = client
+    other, own_old, own_new, foreign = (uuid4() for _ in range(4))
+    with database.begin() as db:
+        db.execute(text("INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES (:id, :email, '{}')"),
+                   {"id": other, "email": f"{other}@example.test"})
+        for resume, user, created in ((own_old, owner, "2026-11-01"),
+                                      (own_new, owner, "2026-11-02"),
+                                      (foreign, other, "2026-11-03")):
+            db.execute(text("INSERT INTO resumes (id, user_id, raw_text, created_at) VALUES (:id, :user, 'Synthetic resume', :created)"),
+                       {"id": resume, "user": user, "created": created})
+    try:
+        yield http, owner, other, own_old, own_new, foreign
+    finally:
+        with database.begin() as db:
+            db.execute(text("DELETE FROM auth.users WHERE id = :id"), {"id": other})
+
+
+def test_active_resume_api_ownership(selection_rows, database):
+    http, owner, _, own_old, own_new, foreign = selection_rows
+    assert http.get('/api/resumes').json()['active_resume_id'] == str(own_new)
+    assert http.put(f'/api/resumes/{own_old}/active').status_code == 204
+    assert http.put(f'/api/resumes/{foreign}/active').status_code == 404
+    assert http.get('/api/resumes').json()['active_resume_id'] == str(own_old)
+    with database.connect() as db:
+        assert db.scalar(text('SELECT active_resume_id FROM profiles WHERE id = :id'), {'id': owner}) == own_old
+
+
+def test_active_resume_direct_authenticated_write(selection_rows, database):
+    from sqlalchemy.exc import IntegrityError
+
+    _, owner, other, own_old, _, foreign = selection_rows
+    with database.connect() as db, db.begin():
+        db.execute(text('SET LOCAL ROLE authenticated'))
+        db.execute(text("SELECT set_config('request.jwt.claim.sub', :sub, true)"), {'sub': str(owner)})
+        db.execute(text("SELECT set_config('request.jwt.claims', :claims, true)"),
+                   {'claims': '{"sub":"' + str(owner) + '","role":"authenticated"}'})
+        assert db.execute(text('UPDATE profiles SET active_resume_id = :resume WHERE id = :owner'),
+                          {'resume': own_old, 'owner': owner}).rowcount == 1
+        with db.begin_nested() as savepoint:
+            with pytest.raises(IntegrityError) as denied:
+                db.execute(text('UPDATE profiles SET active_resume_id = :resume WHERE id = :owner'),
+                           {'resume': foreign, 'owner': owner})
+            assert denied.value.orig.sqlstate == '23503'
+            savepoint.rollback()
+        assert db.execute(text('UPDATE profiles SET active_resume_id = :resume WHERE id = :owner'),
+                          {'resume': foreign, 'owner': other}).rowcount == 0
+
+
+def test_delete_active_resume_clears_choice_and_falls_back(selection_rows, database):
+    from types import SimpleNamespace
+    from libraries.resume_pdf_storage import resume_pdf_storage
+
+    http, owner, _, own_old, own_new, _ = selection_rows
+    deleted = []
+    main.app.dependency_overrides[resume_pdf_storage] = lambda: SimpleNamespace(
+        delete_pdf=lambda user, resume: deleted.append((user, resume)))
+    assert http.put(f'/api/resumes/{own_old}/active').status_code == 204
+    assert http.delete(f'/api/resumes/{own_old}').status_code == 204
+    assert deleted == [(owner, own_old)]
+    with database.connect() as db:
+        row = db.execute(text('SELECT id, active_resume_id FROM profiles WHERE id = :id'), {'id': owner}).one()
+        assert row.id == owner and row.active_resume_id is None
+    assert http.get('/api/resumes').json()['active_resume_id'] == str(own_new)
+    assert http.put(f'/api/resumes/{own_new}/active').status_code == 204
+    assert http.delete(f'/api/resumes/{own_new}').status_code == 204
+    assert http.get('/api/resumes').json() == {'items': [], 'active_resume_id': None}
+
+
+def test_failed_storage_delete_keeps_active_resume(selection_rows, database):
+    from types import SimpleNamespace
+    from libraries.resume_pdf_storage import StorageDeletionError, resume_pdf_storage
+
+    http, owner, _, own_old, _, _ = selection_rows
+    def fail(*args):
+        raise StorageDeletionError(status_code=503)
+    main.app.dependency_overrides[resume_pdf_storage] = lambda: SimpleNamespace(delete_pdf=fail)
+    assert http.put(f'/api/resumes/{own_old}/active').status_code == 204
+    assert http.delete(f'/api/resumes/{own_old}').status_code == 503
+    with database.connect() as db:
+        assert db.scalar(text('SELECT active_resume_id FROM profiles WHERE id = :id'), {'id': owner}) == own_old
+        assert db.scalar(text('SELECT count(*) FROM resumes WHERE id = :id'), {'id': own_old}) == 1
+
+
+def test_active_resume_migration_preserves_existing_data(database):
+    from pathlib import Path
+    migration = Path(__file__).resolve().parents[2] / 'supabase/migrations/20261127000000_active_resume.sql'
+    owner, resume = uuid4(), uuid4()
+    with database.connect() as db:
+        transaction = db.begin()
+        try:
+            db.execute(text('ALTER TABLE profiles DROP CONSTRAINT profiles_active_resume_fkey'))
+            db.execute(text('ALTER TABLE profiles DROP COLUMN active_resume_id'))
+            db.execute(text('ALTER TABLE resumes DROP CONSTRAINT resumes_user_id_id_key'))
+            db.execute(text("INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES (:id, :email, '{}')"),
+                       {'id': owner, 'email': f'{owner}@example.test'})
+            db.execute(text("INSERT INTO resumes (id, user_id, raw_text) VALUES (:id, :user, 'Existing resume')"),
+                       {'id': resume, 'user': owner})
+            for statement in migration.read_text().split(';'):
+                if statement.strip():
+                    db.execute(text(statement))
+            assert db.scalar(text('SELECT active_resume_id FROM profiles WHERE id = :id'), {'id': owner}) is None
+            assert db.scalar(text('SELECT raw_text FROM resumes WHERE id = :id'), {'id': resume}) == 'Existing resume'
+            db.execute(text('UPDATE profiles SET active_resume_id = :resume WHERE id = :owner'), {'resume': resume, 'owner': owner})
+            db.execute(text('DELETE FROM resumes WHERE id = :id'), {'id': resume})
+            assert db.scalar(text('SELECT active_resume_id FROM profiles WHERE id = :id'), {'id': owner}) is None
+        finally:
+            transaction.rollback()
+
+
 @pytest.fixture
 def resume_pdf():
     with pymupdf.open() as document:

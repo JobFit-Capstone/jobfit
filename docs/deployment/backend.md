@@ -65,6 +65,16 @@ After reviewing the preview and backing up any data that matters, apply pending
 migrations with `supabase db push`. Coordinate this with the application release.
 Repeat the review against production before its deployment.
 
+The `20261127000000_active_resume.sql` migration must be applied before starting
+the backend version with active resume selection, including the first deployment.
+It adds `profiles.active_resume_id`, prevents references to another account's
+resume, and clears the selection when its resume is deleted. It preserves existing
+profiles and resumes; accounts without a choice fall back to their newest resume.
+Follow any prerequisites for older pending migrations before applying the batch.
+After applying migrations, run the database check below before deploying the
+backend, verify `/health` and authenticated resume selection, then deploy the
+frontend. A successful local migration test does not apply SQL to hosted Supabase.
+
 From `backend/`, check the database selected by `DATABASE_URL`:
 
 ```bash
@@ -177,9 +187,11 @@ all fixtures and requires a test role permitted to assume that role.
 The committed GitHub Actions workflow creates a disposable database using the
 pinned Supabase CLI and `.github/ci/supabase.toml`, then applies all migrations
 before running this suite. It needs no hosted project or repository secrets.
+The workflow runs for pushes and pull requests targeting `main` or `develop`.
 Independent frontend and production-image jobs run in the same workflow. Require
-`Backend checks`, `Frontend checks`, and `Production image` in the `main` branch
-ruleset; workflow configuration does not change organization branch protections.
+`Backend checks`, `Frontend checks`, and `Production image` in the `main` and
+`develop` branch rulesets; workflow configuration does not change organization
+branch protections.
 
 ## 5. Verify the deployed services
 

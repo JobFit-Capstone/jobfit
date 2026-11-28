@@ -65,7 +65,7 @@ app.include_router(profile_router)
 REQUIRED_SCHEMA = {
     "profiles": (
         "id, full_name, email, first_name, last_name, phone, location, "
-        "linkedin_url, portfolio_url, created_at, updated_at"
+        "linkedin_url, portfolio_url, active_resume_id, created_at, updated_at"
     ),
     "resumes": "id, user_id, file_name, raw_text, created_at",
     "resume_sections": "id, resume_id, section_type, content, sort_order",

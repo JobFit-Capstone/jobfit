@@ -75,10 +75,73 @@ exploit.
 - Keep database/service/provider credentials server-side; configure an ingress
   body-size limit, timeouts and per-account request/provider quotas. Application
   rate limiting is not implemented. CORS is not an authorization boundary.
-- Exercise deletion partial-failure recovery. The UI deletes the Storage PDF
-  before the database resume; these are separate operations. Direct API resume
-  deletion does not independently remove the Storage object.
+- The November 19 release used separate browser Storage and API deletion steps.
+  This was superseded by backend-controlled deletion and upload serialization
+  on November 25. The backend now deletes Storage bytes before committing the
+  database deletion; Storage failure preserves the row for retry. The November 28
+  checks below cover the active-resume selection during this failure path.
 
 See [deployment](deployment/backend.md), [test plan](testing/test-plan.md) and
 [analysis limitations](limitations.md). Neither deployment, CI execution nor
 individual ownership of resume project claims is inferred from source files.
+
+## Develop audit — November 28, 2026
+
+Started from clean `develop` at `17b5503` (resume-selection merge), matching
+`origin/develop`. Scope was `git diff main...develop`, with local `main` updated
+to remote `91615dd`: 296 changed files. Review focused on authentication,
+account-scoped API/repository queries, uploads, editor inputs and rendering,
+active-resume constraints, dependency advisories, browser secrets and release
+checks. All follow-up edits were made directly on `develop`.
+
+### Findings fixed
+
+- `/health` could report healthy without `profiles.active_resume_id`, although
+  profile and resume-list queries require it. A real PostgreSQL regression test
+  reproduced HTTP 200 with the column removed in a rollback-only transaction.
+  The schema check now includes the column and returns HTTP 503 in that case.
+- CI only covered `main`. Pushes to `develop` and PRs targeting it now run the
+  backend, frontend and production-image jobs. Branch protection remains an
+  organization setting; no remote ruleset was changed during this audit.
+- The new active-resume ownership, deletion and migration checks previously
+  existed only in a temporary review checkout. They are now permanent integration
+  tests, together with the missing-column health regression.
+- Deployment guidance now explicitly requires the active-resume migration before
+  the first updated backend startup, followed by backend acceptance and frontend
+  deployment. No hosted migration was applied by these local checks.
+- The initial production image scan reported advisories for bundled `pip 24.0`
+  and `setuptools 79.0.1`. The Docker build now pins patched `pip 26.3` and
+  `setuptools 84.1.0` in both the base interpreter and application virtualenv,
+  including before application dependency installation. The rebuilt image passed
+  runtime checks and its full 107-distribution inventory had zero known
+  vulnerabilities in the follow-up pip-audit scan. This is a Python package scan,
+  not an OS image vulnerability scan.
+
+### Validation
+
+- Backend: Ruff passed; all 366 tests passed without skips against a disposable
+  local Supabase PostgreSQL database. Auth/provider calls use the existing mocked
+  boundaries. New tests exercise real repository/API database writes, direct
+  authenticated-role writes, profile RLS, the composite ownership constraint,
+  deletion fallback, Storage-failure recovery and migration data preservation.
+- Frontend: application/test type checks, 14 utility tests, 46 UI tests, lint and
+  production build passed with placeholder CI configuration.
+- All 13 migrations applied on a fresh database. The active-resume migration also
+  passed a transactional upgrade test with existing profile/resume data. The
+  schema and migration-history checker passed after the upgrade tests rolled back.
+- npm audit reported zero known vulnerabilities. pip-audit reported zero known
+  vulnerabilities among 114 installed local Python distributions. The local test
+  environment used Python 3.14 and Node 25; CI targets Python 3.11 and Node 24.
+- The production Docker image built with Python 3.11 and passed runtime checks
+  under UID 10001, a read-only filesystem, dropped capabilities and no network.
+  Environment files, tests, scripts and development tools were absent; spaCy
+  extraction and application import succeeded.
+- The existing browser configuration/build/commit secret scan reported zero
+  findings across 338 files. Secret values were omitted from all reports.
+
+These checks do not establish hosted Supabase state, real OAuth/provider behavior,
+browser acceptance, OS-package vulnerability status or penetration-test coverage.
+Existing ingress/rate-limit and provider-quota prerequisites still apply. The
+backend is not deployed yet; apply reviewed migrations to the intended Supabase
+project before its first deployment. No merge, commit, push or deployment was
+performed as part of this audit.

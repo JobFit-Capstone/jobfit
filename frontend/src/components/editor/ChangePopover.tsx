@@ -1,5 +1,5 @@
-import { Check, History, RotateCcw, Undo2, X } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { Check, History, Pencil, RotateCcw, Undo2, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ResumeBlock } from "../../types/editor";
 import {
   highlightOf,
@@ -8,6 +8,7 @@ import {
   type RemovedBlock,
   type TrackedDocument,
 } from "../../utils/resumeDocument";
+import AutoGrowTextarea from "./AutoGrowTextarea";
 
 export type PopoverTarget =
   { type: "block"; id: string } | { type: "removed"; removed: RemovedBlock };
@@ -19,6 +20,7 @@ interface Props {
   // While the AI is editing, versions are shown but can't be changed.
   readOnly: boolean;
   onRestoreVersion: (version: ResumeBlock) => void;
+  onEditBlock: (block: ResumeBlock) => void;
   onRemoveAddition: (blockId: string) => void;
   onMoveBack: (blockId: string, fromAfterId: string | null) => void;
   onReviewed: (blockId: string) => void;
@@ -26,6 +28,10 @@ interface Props {
   onDismissRemoved: (removed: RemovedBlock) => void;
   onClose: () => void;
 }
+
+// Mirror MAX_BLOCK_TEXT and MAX_META_TEXT in backend/dtos/resume_editor_dtos.py.
+const MAX_TEXT = 1200;
+const MAX_META = 120;
 
 const TITLES = {
   added: "Added by AI",
@@ -57,6 +63,79 @@ function BlockText({
 const buttonClass =
   "inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2 py-1 text-xs font-medium hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50";
 
+// Block text is one line; pasted line breaks become spaces.
+const oneLine = (value: string) => value.replace(/\s*\n\s*/g, " ");
+
+function BlockEditor({
+  block,
+  readOnly,
+  onSave,
+}: {
+  block: ResumeBlock;
+  readOnly: boolean;
+  onSave: (block: ResumeBlock) => void;
+}) {
+  const [text, setText] = useState(block.text);
+  const [meta, setMeta] = useState(block.meta);
+  // Entry and subentry lines have right-aligned detail, such as dates.
+  const hasMeta = block.kind === "entry" || block.kind === "subentry";
+  const updated = {
+    ...block,
+    text: text.trim(),
+    meta: hasMeta ? meta.trim() : block.meta,
+  };
+  const canSave = !readOnly && updated.text !== "" && !sameContent(updated, block);
+
+  function save() {
+    if (canSave) onSave(updated);
+  }
+
+  return (
+    <form
+      className="mb-3 space-y-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        save();
+      }}
+    >
+      <label className="block space-y-1">
+        <span className="text-xs font-medium text-gray-700">Edit this line</span>
+        <AutoGrowTextarea
+          value={text}
+          disabled={readOnly}
+          maxLength={MAX_TEXT}
+          onChange={(event) => setText(oneLine(event.target.value))}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              save();
+            }
+          }}
+          className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm leading-snug outline-none focus:border-gray-500 disabled:bg-gray-50"
+        />
+      </label>
+      {hasMeta && (
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-gray-700">Dates or location</span>
+          <input
+            type="text"
+            value={meta}
+            disabled={readOnly}
+            maxLength={MAX_META}
+            onChange={(event) => setMeta(event.target.value)}
+            className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm outline-none focus:border-gray-500 disabled:bg-gray-50"
+          />
+        </label>
+      )}
+      <div className="flex justify-end">
+        <button type="submit" disabled={!canSave} className={buttonClass}>
+          <Pencil size={12} aria-hidden /> Save edit
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export default function ChangePopover(props: Props) {
   const { target, tracked, position, readOnly, onClose } = props;
   const ref = useRef<HTMLDivElement>(null);
@@ -85,6 +164,7 @@ export default function ChangePopover(props: Props) {
 
   let title: string;
   let body: ReactNode;
+  let editor: ReactNode = null;
   let footer: ReactNode = null;
 
   if (target.type === "removed") {
@@ -133,8 +213,20 @@ export default function ChangePopover(props: Props) {
     );
     title = kind ? TITLES[kind] : "Change history";
 
+    // Keyed by content so the draft resets if the AI changes this line meanwhile.
+    editor = block && (
+      <BlockEditor
+        key={`${block.id}:${block.kind}:${block.text}:${block.meta}`}
+        block={block}
+        readOnly={readOnly}
+        onSave={props.onEditBlock}
+      />
+    );
     body = (
       <>
+        {versions.length > 0 && (
+          <p className="mb-1.5 text-xs font-medium text-gray-500">Versions</p>
+        )}
         {versions.length > 0 && (
           <ol className="space-y-2">
             {versions.map((version, index) => {
@@ -248,10 +340,11 @@ export default function ChangePopover(props: Props) {
           <X size={14} aria-hidden />
         </button>
       </div>
+      {editor}
       <div className="max-h-72 overflow-y-auto">{body}</div>
       {readOnly && (
         <p className="mt-2 text-xs text-gray-500">
-          You can restore versions once the AI finishes.
+          You can edit or restore versions once the AI finishes.
         </p>
       )}
       {footer && <div className="mt-3 flex flex-wrap gap-2">{footer}</div>}

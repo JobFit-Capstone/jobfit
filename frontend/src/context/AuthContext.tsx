@@ -1,7 +1,8 @@
 import type { Session } from '@supabase/supabase-js'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { isGoogleSignInEnabled, supabase } from '../services/supabase'
-import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
+import { AppSkeleton } from '../components/Skeleton'
+import { ErrorMessage } from '../components/StatusMessage'
 
 interface AuthContextValue {
   session: Session | null
@@ -114,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider value={{ session, loading, signIn, signUp, signInWithGoogle, signOut, changePassword, updateDisplayName }}>
       {loading ? (
-        <LoadingMessage label="Checking your sign-in session…" />
+        <AppSkeleton label="Checking your sign-in session…" />
       ) : sessionError && !session ? (
         <div className="mx-auto max-w-lg p-6">
           <ErrorMessage message={sessionError} onRetry={retrySession} />

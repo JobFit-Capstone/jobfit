@@ -5,7 +5,8 @@ import { useApi } from '../hooks/useApi'
 import { useSlowRequest } from '../hooks/useSlowRequest'
 import { ApiError, getJobsForYou } from '../services/api'
 import JobBrowser from './JobBrowser'
-import { ErrorMessage, LoadingMessage } from './StatusMessage'
+import { JobBrowserSkeleton } from './Skeleton'
+import { ErrorMessage } from './StatusMessage'
 
 type Experience = 'any' | 'internship' | 'entry'
 
@@ -19,7 +20,7 @@ async function loadRecommendations() {
     return await getJobsForYou()
   } catch (error) {
     if (error instanceof ApiError && error.status === 409) {
-      throw new Error('Resume matching is unavailable for your latest resume. You can still search for jobs above.')
+      throw new Error('Resume matching is unavailable for your active resume. You can still search for jobs above.')
     }
     throw error
   }
@@ -43,7 +44,11 @@ export default function ForYouJobs() {
           <h2 id="for-you-heading" className="flex items-center gap-2 text-xl font-semibold">
             <Sparkles size={20} aria-hidden /> For You
           </h2>
-          {resume && <p className="text-sm text-gray-600">Based on {resume.filename || 'your latest resume'}</p>}
+          {resume && (
+            <p className="text-sm text-gray-600">
+              Based on {resume.filename || 'your active resume'} · <Link to="/profile" aria-label="Change active resume" className="underline">Change</Link>
+            </p>
+          )}
         </div>
         {jobs.length > 0 && (
           <label className="flex items-center gap-2 text-sm">
@@ -58,7 +63,7 @@ export default function ForYouJobs() {
         )}
       </div>
 
-      {loading && <LoadingMessage label="Finding jobs for you…" slow={slow} />}
+      {loading && <JobBrowserSkeleton label="Finding jobs for you…" slow={slow} />}
       {error && <ErrorMessage message={error} onRetry={retry} />}
       {data && !resume && (
         <p><Link to="/upload" className="underline">Upload a resume</Link> to see personalized jobs here.</p>

@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import EditorChat from '../components/editor/EditorChat'
 import ResumePreview from '../components/editor/ResumePreview'
-import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
+import { EditorSkeleton, PdfSkeleton } from '../components/Skeleton'
+import { ErrorMessage } from '../components/StatusMessage'
 import { useAuth } from '../context/AuthContext'
 import { useSavedJobs } from '../context/useSavedJobs'
 import { useApi } from '../hooks/useApi'
@@ -27,7 +28,7 @@ export default function ResumeEditorPage() {
   const actionId = params.get('action')
   const { session } = useAuth()
   const userId = session?.user.id
-  if (!id || !userId) return <LoadingMessage />
+  if (!id || !userId) return <EditorSkeleton label="Loading…" />
   return <EditorLoader key={`${userId}/${id}/${jobId ?? ''}/${analysisId ?? ''}/${actionId ?? ''}`} resumeId={id} userId={userId} jobId={jobId} analysisId={analysisId} actionId={actionId} />
 }
 
@@ -55,8 +56,8 @@ function EditorLoader({ resumeId, userId, jobId, analysisId, actionId }: {
       </div>
     )
   }
-  if (!data) return <LoadingMessage label="Preparing your resume…" slow={slow} />
-  return <ResumeEditor resumeId={resumeId} userId={userId} opened={data.opened} targetJob={data.targetJob} initialPrompt={data.initialPrompt} />
+  if (!data) return <EditorSkeleton label="Preparing your resume…" slow={slow} />
+  return <ResumeEditor resumeId={resumeId} opened={data.opened} targetJob={data.targetJob} initialPrompt={data.initialPrompt} />
 }
 
 // Renders the actual PDF for the "PDF" view, refreshing shortly after edits.
@@ -114,11 +115,11 @@ function useChatOpen(startOpen: boolean) {
   return [open, update] as const
 }
 
-function ResumeEditor({ resumeId, userId, opened, targetJob, initialPrompt }: {
-  resumeId: string; userId: string; opened: EditorDocumentResponse; targetJob?: JobOut; initialPrompt?: string
+function ResumeEditor({ resumeId, opened, targetJob, initialPrompt }: {
+  resumeId: string; opened: EditorDocumentResponse; targetJob?: JobOut; initialPrompt?: string
 }) {
   const [singlePage, setSinglePage] = useState(opened.source_page_count === 1)
-  const editor = useResumeEditor({ resumeId, userId, opened, targetJob, singlePage })
+  const editor = useResumeEditor({ resumeId, opened, targetJob, singlePage })
   const { jobs: savedJobs } = useSavedJobs()
   const [chatOpen, setChatOpen] = useChatOpen(Boolean(targetJob || initialPrompt))
   const [view, setView] = useState<'preview' | 'pdf'>('preview')
@@ -247,7 +248,7 @@ function ResumeEditor({ resumeId, userId, opened, targetJob, initialPrompt }: {
         ) : pdf.url ? (
           <iframe title="PDF preview of the edited resume" src={pdf.url} className="h-full w-full" />
         ) : (
-          <LoadingMessage label="Rendering PDF…" />
+          <PdfSkeleton label="Rendering PDF…" className="h-full" />
         )}
       </section>
 
@@ -276,7 +277,9 @@ function ResumeEditor({ resumeId, userId, opened, targetJob, initialPrompt }: {
             targetJobs={editor.targetJobs}
             maxTargetJobs={editor.maxTargetJobs}
             undoableTurnId={editor.undoableTurnId}
+            pendingQuestionsId={editor.pendingQuestionsId}
             onSend={(text) => void editor.send(text)}
+            onAnswer={(turnId, answers) => void editor.answer(turnId, answers)}
             onStop={editor.stop}
             onAddJob={editor.addTargetJob}
             onRemoveJob={editor.removeTargetJob}

@@ -2,7 +2,8 @@ import ForYouJobs from '../components/ForYouJobs'
 import { useState } from 'react'
 import JobBrowser from '../components/JobBrowser'
 import SearchBar from '../components/SearchBar'
-import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
+import { JobBrowserSkeleton } from '../components/Skeleton'
+import { ErrorMessage } from '../components/StatusMessage'
 import { useSlowRequest } from '../hooks/useSlowRequest'
 import { searchJobs } from '../services/api'
 import type { JobSearchResponse } from '../types/api'
@@ -62,7 +63,7 @@ export default function JobsPage() {
 
       {error && <ErrorMessage message={error} onRetry={() => void runSearch(query, page, page === 1)} />}
 
-      {loading && <LoadingMessage label="Searching jobs…" slow={slow} />}
+      {loading && <JobBrowserSkeleton label="Searching jobs…" slow={slow} />}
 
       {!loading && results && (
         <section aria-live="polite" className="space-y-4">

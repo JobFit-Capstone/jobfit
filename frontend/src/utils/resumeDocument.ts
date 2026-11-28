@@ -103,13 +103,23 @@ function localEdit(fields: Pick<DocumentEdit, 'action' | 'block_id' | 'reason'> 
   }
 }
 
-export function restoreVersion(state: TrackedDocument, version: ResumeBlock): TrackedDocument {
-  const current = state.blocks.find((block) => block.id === version.id)
+function updateBlock(state: TrackedDocument, updated: ResumeBlock, reason: string): TrackedDocument {
+  const current = state.blocks.find((block) => block.id === updated.id)
   if (!current) return state
   return trackEdit(state, localEdit({
-    action: 'update', block_id: version.id, before: current, block: version,
-    reason: 'Restored an earlier version',
+    action: 'update', block_id: updated.id, before: current, block: updated, reason,
   }), 'you')
+}
+
+export function restoreVersion(state: TrackedDocument, version: ResumeBlock): TrackedDocument {
+  return updateBlock(state, version, 'Restored an earlier version')
+}
+
+// A line the user rewrote by hand. It joins the block's version history.
+export function editBlock(state: TrackedDocument, updated: ResumeBlock): TrackedDocument {
+  const current = state.blocks.find((block) => block.id === updated.id)
+  if (!current || sameContent(current, updated)) return state
+  return updateBlock(state, updated, 'Edited')
 }
 
 // Undo an AI addition. Unlike AI deletions, this leaves no "removed" marker.

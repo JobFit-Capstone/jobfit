@@ -1,7 +1,7 @@
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # name: the person's name. contact: one line of contact details.
 # section: a heading such as "Experience". entry: a bold line for a role,
@@ -78,6 +78,18 @@ class TargetJob(BaseModel):
     company: str | None
     location: str | None
     description: str
+
+
+class AgentQuestion(BaseModel):
+    """A question the AI editor asks the user, streamed to the client."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    question: str = Field(min_length=1, max_length=300)
+    # Likely answers the user can pick with one click; empty for open questions.
+    options: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(
+        default_factory=list, max_length=4
+    )
 
 
 class DocumentEdit(BaseModel):

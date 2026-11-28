@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { LoadingMessage } from './StatusMessage'
+import { PdfSkeleton } from './Skeleton'
 import { loadResumePdf } from '../services/resumeStorage'
 
 export default function ResumePdfPreview({ userId, resumeId, filename }: {
@@ -32,7 +32,7 @@ export default function ResumePdfPreview({ userId, resumeId, filename }: {
       Couldn’t open the original PDF. If this resume was uploaded before PDF storage was enabled, upload it again.
     </p>
   )
-  if (!url) return <LoadingMessage label="Loading PDF preview…" />
+  if (!url) return <PdfSkeleton label="Loading PDF preview…" className="h-[70vh] rounded-md border border-gray-200" />
 
   return (
     <div className="space-y-2">

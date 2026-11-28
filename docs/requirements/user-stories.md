@@ -14,7 +14,7 @@
 | US-10 | Inspect missing terms | Matched/missing vocabulary terms show posting/resume excerpts where available. | 10 |
 | US-11 | Improve my resume | I can read rule-based guidance and optionally ask Claude for truthful edits. | 11 |
 | US-12 | Find relevant openings | Search and feeds show shared available jobs with source/apply links and provider notices. | 12 |
-| US-13 | Receive personalized recommendations | For You uses my latest resume and displays ranked candidates or clear empty/error states. | 13 |
+| US-13 | Receive personalized recommendations | For You uses the active resume I choose on my profile (else my newest) and displays ranked candidates or clear empty/error states. | 13 |
 | US-14 | Compare one chosen job | Selecting a posting/resume creates a detailed exact-pair analysis. | 14 |
 | US-15 | Revisit results | History and analysis detail show only my saved comparisons. | 15 |
 | US-16 | Tailor and save a new version | Selected jobs prefill tailoring; general cleanup stays available; edits can be reviewed/undone/exported and saved without replacing the original. | 16 |

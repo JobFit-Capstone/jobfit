@@ -32,6 +32,14 @@ class ProfileRepository:
     )
     return result.scalar_one_or_none()
 
+  async def set_active_resume(self, profile_id: UUID, resume_id: UUID) -> bool:
+    result = await self.db.execute(
+      update(Profile)
+      .where(Profile.id == profile_id)
+      .values(active_resume_id=resume_id)
+    )
+    return result.rowcount > 0
+
 def profile_repository(
     db: AsyncSession = Depends(get_db, scope="function")
 ) -> ProfileRepository:

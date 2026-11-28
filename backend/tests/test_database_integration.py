@@ -98,7 +98,7 @@ def resume_pdf():
 
 def test_upload_stores_resume_sections_skills_and_vector(client, database, resume_pdf):
     http, profile_id = client
-    assert http.get("/api/resumes").json() == {"items": []}
+    assert http.get("/api/resumes").json() == {"items": [], "active_resume_id": None}
     response = http.post("/api/resumes/upload", files={"file": ("resume.pdf", resume_pdf, "application/pdf")})
     assert response.status_code == 200
     resume_id = response.json()["resume_id"]
@@ -126,7 +126,7 @@ def test_embedding_failure_rolls_back_upload_and_allows_retry(
     monkeypatch.setattr(voyage_client, "embed_resume", unavailable)
     response = http.post("/api/resumes/upload", files={"file": ("resume.pdf", resume_pdf, "application/pdf")})
     assert response.status_code == 503
-    assert http.get("/api/resumes").json() == {"items": []}
+    assert http.get("/api/resumes").json() == {"items": [], "active_resume_id": None}
     with database.connect() as connection:
         assert connection.scalar(text("SELECT count(*) FROM resumes WHERE user_id = :id"), {"id": profile_id}) == 0
 

@@ -144,7 +144,7 @@ def job_skill_overlap(
         raise HTTPException(404, "Job not found")
 
     if resume_id is None:
-        resume = repository.latest_resume(user_id)
+        resume = repository.active_resume(user_id)
         if resume is None:
             return None
     else:

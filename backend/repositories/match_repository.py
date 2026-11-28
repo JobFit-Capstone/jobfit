@@ -10,6 +10,7 @@ from dtos.match_dtos import JobMatch
 from config.settings import settings
 from models.embedding import Embedding
 from models.job import Company, Job
+from models.profiles import Profile
 from models.resume import Resume
 from libraries.request_timing import log, request_id, timed_stage
 
@@ -83,10 +84,13 @@ class MatchRepository:
         with timed_stage("resume_embedding_load"):
             return self.db.scalar(select(Embedding).where(Embedding.resume_id == resume_id))
 
-    def latest_resume(self, user_id: UUID) -> Resume | None:
+    def active_resume(self, user_id: UUID) -> Resume | None:
+        # The resume chosen on the profile, else the newest one.
+        chosen = select(Profile.active_resume_id).where(Profile.id == user_id).scalar_subquery()
         return self.db.scalar(
             select(Resume).where(Resume.user_id == user_id)
-            .order_by(Resume.created_at.desc(), Resume.id).limit(1)
+            .order_by((Resume.id == chosen).desc().nulls_last(), Resume.created_at.desc(), Resume.id)
+            .limit(1)
         )
 
     def candidates(self, vector: Embedding, limit: int, job_id: UUID | None = None):

@@ -38,3 +38,6 @@ class ResumeListItem(BaseModel):
 
 class ResumeListResponse(BaseModel):
     items: list[ResumeListItem]
+    # The resume used for job matching: the one chosen on the profile, else the
+    # newest. None only when there are no resumes.
+    active_resume_id: UUID | None = None

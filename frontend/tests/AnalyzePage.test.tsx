@@ -5,11 +5,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AnalyzePage from '../src/pages/AnalyzePage'
 import { analyzeDescription, getResumes, matchJob } from '../src/services/api'
 
-vi.mock('../src/services/api', () => ({
+vi.mock('../src/services/api', async (importOriginal) => ({
+  activeResume: (await importOriginal<typeof import('../src/services/api')>()).activeResume,
   getResumes: vi.fn(), analyzeDescription: vi.fn(), matchJob: vi.fn(),
 }))
 
 const resume = { resume_id: 'resume-1', filename: 'Resume.pdf', created_at: '2026-11-18T12:00:00Z' }
+const older = { resume_id: 'resume-0', filename: 'Older.pdf', created_at: '2026-11-01T12:00:00Z' }
 const description = 'Build Python and React applications with PostgreSQL. Own implementation, testing, security, and delivery with the product team.'
 
 function mount(url = '/analyze') {
@@ -20,7 +22,7 @@ function mount(url = '/analyze') {
 }
 
 beforeEach(() => {
-  vi.mocked(getResumes).mockResolvedValue({ items: [resume] })
+  vi.mocked(getResumes).mockResolvedValue({ items: [resume], active_resume_id: 'resume-1' })
   vi.mocked(analyzeDescription).mockResolvedValue('analysis-1')
   vi.mocked(matchJob).mockResolvedValue({ match_id: 'analysis-1' } as Awaited<ReturnType<typeof matchJob>>)
 })
@@ -46,6 +48,23 @@ describe('analysis form integration', () => {
     expect(analyzeDescription).not.toHaveBeenCalled()
   })
 
+  it('preselects the active resume even when a newer one exists', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getResumes).mockResolvedValue({ items: [resume, older], active_resume_id: 'resume-0' })
+    mount('/analyze?job=job-1')
+    const select = await screen.findByLabelText('Resume')
+    expect(select).toHaveValue('resume-0')
+    expect(screen.getByRole('option', { name: /Older\.pdf .* \(active\)$/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Run analysis' }))
+    await waitFor(() => expect(matchJob).toHaveBeenCalledWith('resume-0', 'job-1'))
+  })
+
+  it('lets a resume in the link override the active resume', async () => {
+    vi.mocked(getResumes).mockResolvedValue({ items: [resume, older], active_resume_id: 'resume-0' })
+    mount('/analyze?job=job-1&resume=resume-1')
+    expect(await screen.findByLabelText('Resume')).toHaveValue('resume-1')
+  })
+
   it('shows provider failure and allows a successful retry', async () => {
     const user = userEvent.setup()
     vi.mocked(analyzeDescription).mockRejectedValueOnce(new Error('Job embedding is unavailable. Please try again later.'))
@@ -68,7 +87,7 @@ describe('analysis form integration', () => {
   })
 
   it('directs users without resumes to upload', async () => {
-    vi.mocked(getResumes).mockResolvedValue({ items: [] })
+    vi.mocked(getResumes).mockResolvedValue({ items: [], active_resume_id: null })
     mount()
     await waitFor(() => expect(screen.getByRole('link', { name: 'Upload a resume' })).toHaveAttribute('href', '/upload'))
     expect(screen.queryByRole('button', { name: 'Run analysis' })).not.toBeInTheDocument()

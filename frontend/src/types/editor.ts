@@ -36,10 +36,18 @@ export interface DocumentEdit {
   reason: string
 }
 
+// A question the AI editor asks the user before going on.
+export interface AgentQuestion {
+  question: string
+  // Likely answers the user can pick with one click; empty for open questions.
+  options: string[]
+}
+
 export type EditorEvent =
   | { type: 'text'; text: string }
   | { type: 'edit'; edit: DocumentEdit }
   | { type: 'save'; filename: string | null }
+  | { type: 'questions'; questions: AgentQuestion[] }
   | { type: 'error'; message: string }
   | { type: 'done'; document: ResumeDocument; reply: string }
 

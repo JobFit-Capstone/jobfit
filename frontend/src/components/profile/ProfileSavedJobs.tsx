@@ -3,7 +3,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useSavedJobs } from "../../context/useSavedJobs";
 import type { JobOut } from "../../types/api";
-import { ErrorMessage, LoadingMessage } from "../StatusMessage";
+import { SectionRowsSkeleton } from "../Skeleton";
+import { ErrorMessage } from "../StatusMessage";
 import SectionCard from "../SectionCard";
 
 const PREVIEW_COUNT = 5;
@@ -23,7 +24,7 @@ export default function ProfileSavedJobs() {
 
   return (
     <SectionCard id="saved-jobs" icon={Bookmark} title="Saved jobs">
-      {loading && <LoadingMessage label="Loading saved jobs…" />}
+      {loading && <SectionRowsSkeleton label="Loading saved jobs…" />}
       {error && <ErrorMessage message={error} onRetry={retry} />}
       {failure && (
         <p role="alert" className="mb-2 text-sm text-red-700">

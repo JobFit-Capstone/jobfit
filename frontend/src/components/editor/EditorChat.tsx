@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Loader2,
+  MessageCircleQuestionMark,
   Send,
   Sparkles,
   Square,
@@ -30,6 +31,8 @@ import {
 } from "../../hooks/useResumeEditor";
 
 import type { JobOut } from "../../types/api";
+import type { AgentQuestion } from "../../types/editor";
+import AutoGrowTextarea from "./AutoGrowTextarea";
 
 const SUGGESTIONS = [
   { label: "General cleanup", text: CLEANUP_PROMPT },
@@ -60,7 +63,10 @@ interface Props {
   targetJobs: JobOut[];
   maxTargetJobs: number;
   undoableTurnId: string | null;
+  // The latest AI turn's questions, while the user can still answer them.
+  pendingQuestionsId: string | null;
   onSend: (text: string) => void;
+  onAnswer: (turnId: string, answers: string[]) => void;
   onStop: () => void;
   onAddJob: (job: JobOut) => void;
   onRemoveJob: (jobId: string) => void;
@@ -71,12 +77,16 @@ interface Props {
 function Message({
   message,
   undoable,
+  answerable,
   onUndo,
+  onAnswer,
   onFocusBlock,
 }: {
   message: ChatMessage;
   undoable: boolean;
+  answerable: boolean;
   onUndo: () => void;
+  onAnswer: (answers: string[]) => void;
   onFocusBlock: (blockId: string) => void;
 }) {
   if (message.role === "notice") {
@@ -118,39 +128,43 @@ function Message({
   }
 
   const edits = message.edits ?? [];
+  // A turn that only asks questions has nothing else to show in a bubble.
+  const showBubble = Boolean(message.content || message.error || message.status !== "done" || !message.questions?.length);
   return (
     <div className="mr-4 space-y-2">
-      <div className="rounded-2xl rounded-bl-sm border border-gray-200 bg-white px-3 py-2 text-sm">
-        {message.content ? (
-          <p className="whitespace-pre-wrap">{message.content}</p>
-        ) : (
-          message.status === "streaming" &&
-          edits.length === 0 && (
-            <p className="text-gray-500">Reading your resume…</p>
-          )
-        )}
-        {message.status === "streaming" && (
-          <p
-            role="status"
-            className="mt-1 flex items-center gap-1.5 text-xs text-gray-500"
-          >
-            <Loader2 size={12} className="animate-spin" aria-hidden />
-            {edits.length > 0
-              ? `Editing… ${edits.length} change${edits.length === 1 ? "" : "s"} so far`
-              : "Working…"}
-          </p>
-        )}
-        {message.status === "stopped" && (
-          <p className="mt-1 text-xs text-gray-500">
-            Stopped. Changes made so far were kept.
-          </p>
-        )}
-        {message.error && (
-          <p role="alert" className="mt-1 text-xs text-red-700">
-            {message.error}
-          </p>
-        )}
-      </div>
+      {showBubble && (
+        <div className="rounded-2xl rounded-bl-sm border border-gray-200 bg-white px-3 py-2 text-sm">
+          {message.content ? (
+            <p className="whitespace-pre-wrap">{message.content}</p>
+          ) : (
+            message.status === "streaming" &&
+            edits.length === 0 && (
+              <p className="text-gray-500">Reading your resume…</p>
+            )
+          )}
+          {message.status === "streaming" && (
+            <p
+              role="status"
+              className="mt-1 flex items-center gap-1.5 text-xs text-gray-500"
+            >
+              <Loader2 size={12} className="animate-spin" aria-hidden />
+              {edits.length > 0
+                ? `Editing… ${edits.length} change${edits.length === 1 ? "" : "s"} so far`
+                : "Working…"}
+            </p>
+          )}
+          {message.status === "stopped" && (
+            <p className="mt-1 text-xs text-gray-500">
+              Stopped. Changes made so far were kept.
+            </p>
+          )}
+          {message.error && (
+            <p role="alert" className="mt-1 text-xs text-red-700">
+              {message.error}
+            </p>
+          )}
+        </div>
+      )}
       {edits.length > 0 && (
         <EditList
           message={message}
@@ -160,7 +174,110 @@ function Message({
           onFocusBlock={onFocusBlock}
         />
       )}
+      {!!message.questions?.length && (
+        <QuestionCard
+          questions={message.questions}
+          answers={message.answers}
+          answerable={answerable}
+          onAnswer={onAnswer}
+        />
+      )}
     </div>
+  );
+}
+
+function QuestionCard({
+  questions,
+  answers,
+  answerable,
+  onAnswer,
+}: {
+  questions: AgentQuestion[];
+  answers?: string[];
+  answerable: boolean;
+  onAnswer: (answers: string[]) => void;
+}) {
+  const [draft, setDraft] = useState(() => questions.map(() => ""));
+  const sent = answers !== undefined;
+  const hasAnswer = draft.some((answer) => answer.trim());
+
+  function setAnswer(index: number, value: string) {
+    setDraft((current) => current.map((answer, i) => (i === index ? value : answer)));
+  }
+
+  return (
+    <form
+      aria-label="Questions from the AI editor"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (answerable && hasAnswer) onAnswer(draft);
+      }}
+      className="space-y-3 rounded-lg border border-indigo-200 bg-indigo-50/60 px-3 py-2.5 text-sm"
+    >
+      <p className="flex items-center gap-1.5 text-xs font-medium text-indigo-900">
+        <MessageCircleQuestionMark size={14} aria-hidden />
+        {sent ? "Your answers" : answerable ? "A few details would help" : "Questions you didn't answer"}
+      </p>
+      {questions.map((item, index) => (
+        <fieldset key={index} disabled={!answerable} className="min-w-0 space-y-1.5">
+          <legend className="max-w-full whitespace-normal break-words font-medium text-gray-900">{item.question}</legend>
+          {sent ? (
+            <p className="whitespace-pre-wrap break-words text-gray-700">{answers[index]?.trim() || "Skipped"}</p>
+          ) : (
+            <>
+              {item.options.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {item.options.map((option) => {
+                    const chosen = draft[index] === option;
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={chosen}
+                        onClick={() => setAnswer(index, chosen ? "" : option)}
+                        className={`max-w-full rounded-2xl border px-2.5 py-1 text-left text-xs break-words disabled:opacity-60 ${chosen ? "border-indigo-600 bg-indigo-600 text-white" : "border-indigo-200 bg-white text-indigo-900 enabled:hover:bg-indigo-100"}`}
+                      >
+                        {option}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {answerable && (
+                <AutoGrowTextarea
+                  value={draft[index]}
+                  onChange={(event) => setAnswer(index, event.target.value)}
+                  onKeyDown={(event) => {
+                    // Enter sends, as in the main chat; Shift+Enter starts a new line.
+                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      event.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                  aria-label={`Answer to: ${item.question}`}
+                  placeholder={item.options.length ? "Or type your own answer" : "Type your answer"}
+                  maxLength={500}
+                  maxHeight={120}
+                  className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm leading-snug outline-none focus:border-gray-500"
+                />
+              )}
+            </>
+          )}
+        </fieldset>
+      ))}
+      {answerable && (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-gray-600">Leave any blank to skip it.</p>
+          <button
+            type="submit"
+            disabled={!hasAnswer}
+            className="inline-flex items-center gap-1.5 rounded-md bg-gray-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-gray-700 disabled:opacity-50"
+          >
+            <Send size={12} aria-hidden /> Send answers
+          </button>
+        </div>
+      )}
+    </form>
   );
 }
 
@@ -401,7 +518,9 @@ export default function EditorChat(props: Props) {
             key={message.id}
             message={message}
             undoable={message.id === props.undoableTurnId}
+            answerable={message.id === props.pendingQuestionsId && !busy}
             onUndo={() => props.onUndo(message.id)}
+            onAnswer={(answers) => props.onAnswer(message.id, answers)}
             onFocusBlock={props.onFocusBlock}
           />
         ))}

@@ -68,6 +68,13 @@ class Profile(Base):
         nullable=True
     )
 
+    # The migration's composite foreign key to resumes(user_id, id) is left out
+    # here: declaring it would make the profile/resumes relationship ambiguous.
+    active_resume_id: Mapped[UUID | None] = mapped_column(
+        pgUUID(as_uuid=True),
+        nullable=True
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

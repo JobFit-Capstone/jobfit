@@ -5,7 +5,8 @@ import ProfileAnalyses from '../components/profile/ProfileAnalyses'
 import ProfileDocuments from '../components/profile/ProfileDocuments'
 import ProfileSavedJobs from '../components/profile/ProfileSavedJobs'
 import SectionCard from '../components/SectionCard'
-import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
+import { ProfileFormSkeleton } from '../components/Skeleton'
+import { ErrorMessage } from '../components/StatusMessage'
 import { useAuth } from '../context/AuthContext'
 import { useApi } from '../hooks/useApi'
 import { getProfile } from '../services/api'
@@ -52,7 +53,7 @@ export default function ProfilePage() {
             <PersonalInfoForm key={profile.id} profile={profile} email={email} onSaved={setProfile} />
           ) : (
             <SectionCard id="personal-info" icon={UserRound} title="Personal information">
-              {loading && <LoadingMessage label="Loading your profile…" />}
+              {loading && <ProfileFormSkeleton label="Loading your profile…" />}
               {error && <ErrorMessage message={error} onRetry={retry} />}
             </SectionCard>
           )}

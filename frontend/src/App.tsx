@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { LoadingMessage } from "./components/StatusMessage";
+import { AuthPageSkeleton } from "./components/Skeleton";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -25,7 +25,7 @@ function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Suspense fallback={<LoadingMessage label="Loading page…" />}>
+        <Suspense fallback={<AuthPageSkeleton label="Loading page…" />}>
           <Routes>
             <Route element={<PublicOnlyRoute />}>
               <Route path="/login" element={<LoginPage />} />

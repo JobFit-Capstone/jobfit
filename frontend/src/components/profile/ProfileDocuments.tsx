@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import { useApi } from "../../hooks/useApi";
 import { activeResume, getResumes, setActiveResume } from "../../services/api";
 import { errorMessage } from "../../utils/validation";
-import { ErrorMessage, LoadingMessage } from "../StatusMessage";
+import { SectionRowsSkeleton } from "../Skeleton";
+import { ErrorMessage } from "../StatusMessage";
 import SectionCard from "../SectionCard";
 
 const PREVIEW_COUNT = 5;
@@ -56,7 +57,7 @@ export default function ProfileDocuments() {
         </Link>
       }
     >
-      {loading && <LoadingMessage label="Loading documents…" />}
+      {loading && <SectionRowsSkeleton label="Loading documents…" variant="choice" />}
       {error && <ErrorMessage message={error} onRetry={retry} />}
       {data && items.length === 0 && (
         <p className="text-sm text-gray-600">

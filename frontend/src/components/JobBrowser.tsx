@@ -5,7 +5,8 @@ import { useApi } from '../hooks/useApi'
 import { getJob, getJobSkillOverlap } from '../services/api'
 import type { JobDetail } from '../types/api'
 import JobCard from './JobCard'
-import { ErrorMessage, LoadingMessage } from './StatusMessage'
+import { JobDetailSkeleton, SkillOverlapSkeleton } from './Skeleton'
+import { ErrorMessage } from './StatusMessage'
 
 interface BrowserJob {
   id: string
@@ -73,7 +74,7 @@ function ResumeSkillOverlap({ jobId, resumeId }: { jobId: string; resumeId?: str
         {total > 0 && <p className="text-sm text-slate-600"><strong className="font-semibold text-slate-900">{matched} of {total}</strong> tracked skills found</p>}
       </div>
       {error ? <ErrorMessage message={error} onRetry={retry} /> : !data ? (
-        <p role="status" className="text-sm text-slate-600">Checking skills…</p>
+        <SkillOverlapSkeleton label="Checking skills…" />
       ) : !overlap ? (
         <p className="text-sm text-slate-600">
           <Link to={`/upload?${jobQuery}`} className="font-medium text-indigo-700 underline">Upload a resume</Link> to compare skills and tailor it for this job.
@@ -120,7 +121,7 @@ export function JobPostingDetail({ id, resumeId }: { id: string; resumeId?: stri
   const [view, setView] = useState<'summary' | 'full'>('summary')
 
   if (error) return <ErrorMessage message={error} onRetry={retry} />
-  if (!job) return <LoadingMessage label="Loading job…" />
+  if (!job) return <JobDetailSkeleton label="Loading job…" />
 
   return (
     <div className="min-w-0 space-y-3 break-words">

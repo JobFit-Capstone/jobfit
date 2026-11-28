@@ -1,7 +1,8 @@
 import { ScanText } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ErrorMessage, LoadingMessage, SLOW_SERVER_MESSAGE } from '../components/StatusMessage'
+import { AnalyzeFormSkeleton } from '../components/Skeleton'
+import { ErrorMessage, SLOW_SERVER_MESSAGE } from '../components/StatusMessage'
 import { useApi } from '../hooks/useApi'
 import { useSlowRequest } from '../hooks/useSlowRequest'
 import { activeResume, analyzeDescription, getResumes, matchJob } from '../services/api'
@@ -48,7 +49,7 @@ export default function AnalyzePage() {
     <div className="space-y-4">
       <h1 className="flex items-center gap-2 text-2xl font-semibold"><ScanText aria-hidden /> Analyze a job</h1>
       {error && <ErrorMessage message={error} onRetry={retry} />}
-      {!data && !error && <LoadingMessage label="Loading resumes…" />}
+      {!data && !error && <AnalyzeFormSkeleton label="Loading resumes…" />}
       {data?.items.length === 0 && <p><Link to="/upload" className="underline">Upload a resume</Link> to start an analysis.</p>}
       {!!data?.items.length && (
         <form onSubmit={submit} className="max-w-2xl space-y-4 rounded-xl border border-gray-200 bg-white p-5">

@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import ResumePdfPreview from '../components/ResumePdfPreview'
 import { useAuth } from '../context/AuthContext'
-import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
+import { CardListSkeleton } from '../components/Skeleton'
+import { ErrorMessage } from '../components/StatusMessage'
 import { useApi } from '../hooks/useApi'
 import { deleteResume, getResumes } from '../services/api'
 import { errorMessage } from '../utils/validation'
@@ -40,7 +41,7 @@ export default function DocumentsPage() {
           <Upload size={16} aria-hidden /> Upload resume
         </Link>
       </div>
-      {loading && <LoadingMessage label="Loading documents…" />}
+      {loading && <CardListSkeleton label="Loading documents…" actions />}
       {error && <ErrorMessage message={error} onRetry={retry} />}
       {failure && <ErrorMessage message={failure} />}
       {data?.items.length === 0 && <p>No resumes uploaded yet.</p>}

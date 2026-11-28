@@ -2,7 +2,8 @@ import { useCallback } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import JobRequirements from '../components/JobRequirements'
 import ResumeFeedbackPanel from '../components/ResumeFeedbackPanel'
-import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
+import { AnalysisSkeleton } from '../components/Skeleton'
+import { ErrorMessage } from '../components/StatusMessage'
 import { useApi } from '../hooks/useApi'
 import { getAnalysisDetail } from '../services/api'
 import { analysisActions, analysisEvidence, editorActionUrl, textMatchLabel } from '../utils/analysisPresentation'
@@ -17,7 +18,7 @@ function AnalysisDetail({ id }: { id: string }) {
   const load = useCallback(() => getAnalysisDetail(id), [id])
   const { data, error, retry } = useApi(load)
   if (error) return <ErrorMessage message={error} onRetry={retry} />
-  if (!data) return <LoadingMessage label="Loading analysis…" />
+  if (!data) return <AnalysisSkeleton label="Loading analysis…" />
   const rows = analysisEvidence(data)
   const actions = analysisActions(data, rows)
   const matched = new Set((data.matched_keywords ?? []).map((word) => word.toLowerCase()))

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
-import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
+import { PageSkeleton } from '../components/Skeleton'
+import { ErrorMessage } from '../components/StatusMessage'
 import { useAuth } from '../context/AuthContext'
 import { getResumes } from '../services/api'
 import { errorMessage } from '../utils/validation'
@@ -32,5 +33,5 @@ export default function LandingPage() {
     setAttempt((value) => value + 1)
   }} />
   if (destination && destination.userId === userId) return <Navigate to={destination.path} replace />
-  return <LoadingMessage label="Checking your resumes…" />
+  return <PageSkeleton label="Checking your resumes…" />
 }

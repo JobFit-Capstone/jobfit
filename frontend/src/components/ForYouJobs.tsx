@@ -5,7 +5,8 @@ import { useApi } from '../hooks/useApi'
 import { useSlowRequest } from '../hooks/useSlowRequest'
 import { ApiError, getJobsForYou } from '../services/api'
 import JobBrowser from './JobBrowser'
-import { ErrorMessage, LoadingMessage } from './StatusMessage'
+import { JobBrowserSkeleton } from './Skeleton'
+import { ErrorMessage } from './StatusMessage'
 
 type Experience = 'any' | 'internship' | 'entry'
 
@@ -62,7 +63,7 @@ export default function ForYouJobs() {
         )}
       </div>
 
-      {loading && <LoadingMessage label="Finding jobs for you…" slow={slow} />}
+      {loading && <JobBrowserSkeleton label="Finding jobs for you…" slow={slow} />}
       {error && <ErrorMessage message={error} onRetry={retry} />}
       {data && !resume && (
         <p><Link to="/upload" className="underline">Upload a resume</Link> to see personalized jobs here.</p>

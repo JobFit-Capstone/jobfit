@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import EditorChat from '../components/editor/EditorChat'
 import ResumePreview from '../components/editor/ResumePreview'
-import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
+import { EditorSkeleton, PdfSkeleton } from '../components/Skeleton'
+import { ErrorMessage } from '../components/StatusMessage'
 import { useAuth } from '../context/AuthContext'
 import { useSavedJobs } from '../context/useSavedJobs'
 import { useApi } from '../hooks/useApi'
@@ -27,7 +28,7 @@ export default function ResumeEditorPage() {
   const actionId = params.get('action')
   const { session } = useAuth()
   const userId = session?.user.id
-  if (!id || !userId) return <LoadingMessage />
+  if (!id || !userId) return <EditorSkeleton label="Loading…" />
   return <EditorLoader key={`${userId}/${id}/${jobId ?? ''}/${analysisId ?? ''}/${actionId ?? ''}`} resumeId={id} userId={userId} jobId={jobId} analysisId={analysisId} actionId={actionId} />
 }
 
@@ -55,7 +56,7 @@ function EditorLoader({ resumeId, userId, jobId, analysisId, actionId }: {
       </div>
     )
   }
-  if (!data) return <LoadingMessage label="Preparing your resume…" slow={slow} />
+  if (!data) return <EditorSkeleton label="Preparing your resume…" slow={slow} />
   return <ResumeEditor resumeId={resumeId} opened={data.opened} targetJob={data.targetJob} initialPrompt={data.initialPrompt} />
 }
 
@@ -247,7 +248,7 @@ function ResumeEditor({ resumeId, opened, targetJob, initialPrompt }: {
         ) : pdf.url ? (
           <iframe title="PDF preview of the edited resume" src={pdf.url} className="h-full w-full" />
         ) : (
-          <LoadingMessage label="Rendering PDF…" />
+          <PdfSkeleton label="Rendering PDF…" className="h-full" />
         )}
       </section>
 

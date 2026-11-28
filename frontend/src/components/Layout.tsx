@@ -1,7 +1,9 @@
+import { Suspense } from "react";
 import { Link, NavLink, Outlet, useMatch } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { SavedJobsProvider } from "../context/SavedJobsContext";
 import { ProfileDropdown } from "./ProfileDropdown";
+import { EditorSkeleton, PageSkeleton } from "./Skeleton";
 
 const navItems = [
   { to: "/jobs", label: "Jobs" },
@@ -60,7 +62,12 @@ export default function Layout() {
       </header>
       <main className={fullScreen ? "min-h-0 flex-1 overflow-y-auto lg:overflow-hidden" : "mx-auto max-w-5xl px-4 py-8"}>
         <SavedJobsProvider key={authUser?.id}>
-          <Outlet />
+          {/* Pages load on demand; suspending here keeps the header on screen. */}
+          <Suspense fallback={fullScreen
+            ? <EditorSkeleton label="Loading page…" />
+            : <PageSkeleton label="Loading page…" />}>
+            <Outlet />
+          </Suspense>
         </SavedJobsProvider>
       </main>
     </div>

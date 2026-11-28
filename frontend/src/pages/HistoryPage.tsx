@@ -1,6 +1,7 @@
 import { History } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { ErrorMessage, LoadingMessage } from '../components/StatusMessage'
+import { CardListSkeleton } from '../components/Skeleton'
+import { ErrorMessage } from '../components/StatusMessage'
 import { useApi } from '../hooks/useApi'
 import { getAnalysisHistory } from '../services/api'
 
@@ -10,7 +11,7 @@ export default function HistoryPage() {
   return (
     <div className="space-y-4">
       <h1 className="flex items-center gap-2 text-2xl font-semibold"><History aria-hidden /> Analysis history</h1>
-      {loading && <LoadingMessage label="Loading analysis history…" />}
+      {loading && <CardListSkeleton label="Loading analysis history…" />}
       {error && <ErrorMessage message={error} onRetry={retry} />}
       {data?.length === 0 && <p>No analyses yet. <Link to="/analyze" className="underline">Analyze a job</Link></p>}
       {data?.map((analysis) => (

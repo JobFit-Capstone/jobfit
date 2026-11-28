@@ -4,7 +4,8 @@ import { useApi } from "../../hooks/useApi";
 import { getAnalysisHistory } from "../../services/api";
 import { scoreBand } from "../scoreBand";
 import SectionCard from "../SectionCard";
-import { ErrorMessage, LoadingMessage } from "../StatusMessage";
+import { SectionRowsSkeleton } from "../Skeleton";
+import { ErrorMessage } from "../StatusMessage";
 
 const RECENT_COUNT = 5;
 const getRecentAnalyses = () => getAnalysisHistory(RECENT_COUNT);
@@ -27,7 +28,7 @@ export default function ProfileAnalyses() {
         </Link>
       }
     >
-      {loading && <LoadingMessage label="Loading analyses…" />}
+      {loading && <SectionRowsSkeleton label="Loading analyses…" variant="score" />}
       {error && <ErrorMessage message={error} onRetry={retry} />}
       {data?.length === 0 && (
         <p className="text-sm text-gray-600">

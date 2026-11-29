@@ -1,0 +1,2 @@
+# Compatibility entry point; spaCy is now included in runtime requirements.
+-r requirements-dev.txt

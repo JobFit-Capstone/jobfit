@@ -1,0 +1,37 @@
+# Automatically merged by plain `docker compose` for local development only.
+services:
+  backend:
+    env_file: !override
+      - ./backend/.env.docker
+    read_only: false
+    restart: "no"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./backend:/app
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command:
+      - uvicorn
+      - main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --reload
+
+  # Experimental local database only; Supabase Auth/Storage is still required.
+  postgres:
+    image: pgvector/pgvector:pg16
+    profiles: ["database-only"]
+    environment:
+      POSTGRES_DB: jobfit
+      POSTGRES_USER: jobfit
+      POSTGRES_PASSWORD: jobfit
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:

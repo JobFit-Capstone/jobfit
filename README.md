@@ -1,682 +1,341 @@
 # JobFit
 
-JobFit is an intelligent resume-scoring and job-recommendation platform designed to help job seekers understand how well their resumes align with real job postings.
+JobFit is a resume analysis, job recommendation, and resume editing application.
+Users upload a PDF, browse or search job postings, compare a resume with a selected
+posting or a pasted job description, and optionally tailor a new resume version
+with Claude. Career-field selection is not implemented.
 
-Users upload a resume and either provide a target job description or browse a centralized feed of job postings. JobFit analyzes the resume's content and structure, compares it against the requirements of the target position(s), and returns a match score along with actionable feedback for improving the resume.
+## Implemented features
 
-## Table of Contents
+- Supabase Auth registration, email/password login, and Google sign-in.
+- Authenticated PDF upload with a 5 MB size limit, PDF signature checks, and a
+  10-page parsing limit. PyMuPDF extracts text; rule-based code detects sections,
+  skills, projects, education, and experience.
+- Rule-based strengths, improvements, keyword evidence, and job requirement
+  checks for tracked skills, degrees, and experience durations.
+- Keyword, TF-IDF, and Voyage embedding comparison for both selected postings
+  and pasted descriptions. Comparable vectors use 40% keyword, 30% TF-IDF, and
+  30% semantic scoring. Pasted analyses fall back to 60% keyword / 40% TF-IDF
+  with a null semantic score when comparable vectors are unavailable. Scores
+  express similarity, not hiring probabilities.
+- Greenhouse, Lever, and Ashby job ingestion; optional JSearch live refreshes.
+- Personalized recommendations using stored vectors, pgvector HNSW candidate
+  retrieval, and combined-score ranking. Saved jobs and analysis history.
+- Claude resume editing with streamed changes, live preview, change review,
+  version restoration, undo, PDF export, and saving a new resume version.
+  The original is retained. With a selected job the initial prompt requests
+  tailoring; otherwise it requests general cleanup.
 
-* [Overview](#overview)
-* [Features](#features)
-* [Architecture](#architecture)
-* [Tech Stack](#tech-stack)
-* [Project Scope](#project-scope)
-* [Repository Structure](#repository-structure)
-* [Getting Started](#getting-started)
-* [Environment Variables](#environment-variables)
-* [Testing](#testing)
-* [Development Workflow](#development-workflow)
-* [Open Decisions](#open-decisions)
-* [Contributing](#contributing)
-* [Team](#team)
+Analysis feedback and requirement checks are deterministic rules. Claude is used
+in the resume editor; it does not generate the saved comparison score or the
+analysis feedback panels. Skill extraction uses spaCy's English tokenizer and a
+case-insensitive `PhraseMatcher` with canonical skill aliases. Analysis,
+recommendations, skill overlap, and requirement evidence share this extractor.
+It uses a blank pipeline with no trained model download; RoBERTa is not used.
+See the [comparison and rollout notes](docs/testing/spacy-trial.md).
 
----
+Requirement checks are partial: recognized skills, degrees and explicit years
+are not a checklist of every qualification. Whole-document embedding similarity
+does not verify production experience, seniority, collaboration or AI-assisted
+development. Unrecognized headings can lose required/preferred context, and
+suggestions can put a nice-to-have ahead of an unmet core qualification. See
+[known limitations](docs/limitations.md) before interpreting a match score.
 
-## Overview
+## Architecture and data handling
 
-JobFit combines traditional keyword-based techniques with NLP and semantic similarity methods to evaluate the alignment between a resume and job postings. Rather than comparing a resume against a single job description one time, JobFit also ranks the resume against a centralized database of postings, so users can discover roles they are a strong fit for.
+```mermaid
+flowchart LR
+  UI[React frontend] --> Auth[Supabase Auth]
+  UI -->|Bearer token| API[FastAPI]
+  API -->|JWT verification| JWKS[Supabase JWKS]
+  API --> DB[Supabase PostgreSQL + pgvector]
+  API -->|Create vectors| Voyage[Voyage embeddings]
+  API -->|Editor chat and tools| Claude[Anthropic Claude]
+  API -->|Owned PDF upload/delete| Storage[Private Supabase Storage]
+  UI -->|Authenticated PDF download| Storage
+  ATS[ATS providers and JSearch] --> API
+```
 
-The system is designed to:
+The backend stores extracted text, sections, skills, embeddings, jobs, and analysis
+results in PostgreSQL. The backend stores original and edited PDFs in the
+private `resume-pdfs` Supabase bucket at `<user_id>/<resume_id>.pdf` for preview and
+download. The frontend sends PDFs to an authenticated backend endpoint; direct
+browser uploads are denied. Storage reads use account-scoped policies, and
+upload/deletion locks prevent delayed uploads from recreating deleted PDFs.
+The backend parses PDF bytes but
+does not store the original PDF in a database column; multipart uploads may spool
+to temporary disk. If PDF storage fails after analysis data was saved, the UI
+reports the partial success. Resume deletion removes the stored PDF and database
+resume through the application's deletion flow.
 
-* Extract skills, education, experience, and other relevant information from an uploaded resume.
-* Compare resume content against a target job description.
-* Rank the resume against a centralized set of job postings and recommend the best matches.
-* Identify matching and missing skills and keywords.
-* Evaluate resume structure and section organization.
-* Calculate an overall resume-to-job match score.
-* Generate natural-language, actionable recommendations for improving the resume.
-* Provide users with information that can help them tailor their resume to a specific position.
+Resume embedding input excludes the header and redacts email, phone, and URL
+patterns. Editor requests include the current document, conversation, and tagged
+job descriptions. Never put database credentials or provider API keys in frontend
+variables. The frontend's Supabase anon key is used with Auth and RLS policies.
 
-### Data Handling
+See [architecture and sequences](docs/architecture/system.md),
+[functional requirements and traceability](docs/requirements/functional-requirements.md),
+[non-functional requirements](docs/requirements/non-functional-requirements.md),
+and [user stories](docs/requirements/user-stories.md).
+See the [security review](docs/security-review.md) for checked controls,
+configured database observations, pending migration and unverified boundaries.
 
-Resume PDF files are processed in memory and are not persisted as uploaded documents. JobFit does not use any cloud file or object storage for resumes.
-
-The application stores structured analysis results and extracted text only when required by the application's functionality and data model.
-
----
-
-## Features
-
-### Resume Analysis
-
-* PDF resume upload
-* Text and layout extraction
-* Resume section detection
-* Skill and keyword extraction
-* Education and experience extraction
-* Resume structure analysis
-
-### Job Matching
-
-* Job description input (paste text or select a predefined target career field)
-* Keyword-based matching
-* TF-IDF similarity scoring
-* Semantic similarity analysis
-* Match score generation
-* Missing or underrepresented skill identification
-
-### Job Hub and Recommendations
-
-* Centralized job postings ingested from Greenhouse, Lever, and Ashby
-* Resume-to-all-jobs ranking using pgvector similarity search
-* Job feed sorted by match score
-* Saved jobs
-* Stored match results per job
-
-### AI Feedback
-
-* Personalized resume recommendations
-* Actionable improvement suggestions
-* Role-specific feedback
-* Natural-language explanations of scoring results
-
-### Accounts
-
-* Registration and login through Supabase Auth
-* Saved jobs and match history tied to the user account
-
----
-
-## Architecture
+## Repository structure
 
 ```text
-                         ┌─────────────────────┐
-                         │       React         │
-                         │      Frontend       │
-                         │ (job feed + reports)│
-                         └──────────┬──────────┘
-                                    │
-                              HTTP / REST
-                                    │
-                                    ▼
-                         ┌─────────────────────┐
-                         │       FastAPI       │
-                         │       Backend       │
-                         └──────────┬──────────┘
-                                    │
-      ┌──────────────┬──────────────┼──────────────┬──────────────┐
-      │              │              │              │              │
-      ▼              ▼              ▼              ▼              ▼
-┌───────────┐  ┌───────────┐  ┌────────────┐  ┌──────────┐  ┌───────────┐
-│  PyMuPDF  │  │ NLP / ML  │  │  Ranking   │  │  AI API  │  │ Supabase  │
-│    PDF    │  │ Pipeline  │  │  Service   │  │ Feedback │  │   Auth    │
-│  Parsing  │  │           │  │            │  │          │  │           │
-└───────────┘  └─────┬─────┘  └─────┬──────┘  └──────────┘  └───────────┘
-                     │              │
-            ┌────────┴────────┐     │
-            │                 │     │
-            ▼                 ▼     ▼
-     ┌─────────────┐   ┌─────────────┐
-     │ scikit-learn│   │   Semantic  │
-     │   TF-IDF    │   │  Embeddings │
-     └─────────────┘   └──────┬──────┘
-                              │
-                              ▼
-                     ┌─────────────────┐        ┌────────────────────┐
-                     │   PostgreSQL    │◀───────│   Job Ingestion    │
-                     │    + pgvector   │        │ Greenhouse / Lever │
-                     └─────────────────┘        │      / Ashby       │
-                                                └────────────────────┘
+backend/
+  main.py                 FastAPI entry point
+  config/                 Validated environment settings
+  auth/                   Supabase JWT verification
+  routers/                HTTP endpoints
+  services/               Upload, matching, ingestion, embeddings, editor workflows
+  repositories/           Database access
+  models/                 SQLAlchemy mappings
+  dtos/                   Request/response schemas
+  libraries/              Parsing, scoring, provider adapters, document operations
+  scripts/                Ingestion, backfill, database and vector diagnostics
+  tests/                  Unit, HTTP, parsing, and opt-in database integration tests
+frontend/
+  src/pages/              React routes
+  src/components/         Reusable UI and editor components
+  src/hooks/              Loading and editor orchestration
+  src/services/           API, Supabase, storage, and request deduplication
+  src/utils/              Document change tracking and other pure helpers
+  tests/                  Utility and DOM component/integration tests
+supabase/migrations/       Timestamped SQL schema and storage-policy migrations
+docs/                     Requirements, architecture, deployment, and test plans
 ```
 
-Resumes are parsed in memory by the backend. Only the extracted structured data and embeddings needed by the application are written to PostgreSQL.
+The backend is organized by layer. It starts with `uvicorn main:app`, not
+`backend/app/main.py`. Database migrations live under `supabase/migrations/`;
+there is no Alembic migration workflow in this repository.
 
----
+## Local setup
 
-## Tech Stack
+Use a current supported Node.js release (Node 22.12+ or Node 24/25) and a Python
+version compatible with the pinned backend dependencies. The development suite
+has been run with Python 3.14. Docker is optional for containerized local services.
 
-### Frontend
+From the repository root:
 
-* **React** — user interface
-* **Node.js** — JavaScript runtime and frontend tooling
-* **Vercel** — frontend deployment
-
-### Backend
-
-* **Python 3.11+**
-* **FastAPI** — REST API framework
-* **SQLAlchemy** — ORM
-* **Pydantic** — data validation and API schemas
-* **PyMuPDF** — PDF text and layout extraction
-* **spaCy** — NLP and entity extraction
-* **scikit-learn** — TF-IDF and similarity scoring
-
-### Semantic Analysis
-
-* **RoBERTa / sentence-transformers** — semantic similarity and embeddings
-
-The final semantic-search implementation is still being evaluated.
-
-### AI Feedback
-
-* **Anthropic API** — generates natural-language feedback from structured analysis and scoring results
-
-### Database
-
-* **PostgreSQL** — relational database
-* **pgvector** — vector storage and similarity search
-
-### Authentication
-
-* **Supabase Auth** — user registration, login, and JWT-based session verification
-
-### Job Data Sources
-
-* **Greenhouse, Lever, and Ashby job board APIs** — source of job postings for the job hub
-
-### Infrastructure
-
-* **Docker** — containerization
-* **Docker Compose** — local multi-service development
-* **GitHub Actions** — continuous integration and deployment
-* **Vercel** — frontend hosting
-* **Railway / Supabase** — backend and database hosting
-* **Notion** — project planning and task tracking
-
----
-
-## Project Scope
-
-### Phase 1 — Resume Upload & Job Matching
-
-**Primary prototype goal**
-
-Users provide:
-
-1. A PDF resume
-2. A target job description
-
-The system processes the resume and job description and produces:
-
-* Extracted resume information
-* Matching keywords
-* Missing keywords or skills
-* Keyword similarity score
-* Semantic similarity score
-* Structural analysis
-* Overall match score
-* Initial recommendations
-
-The Phase 1 implementation should establish the core resume-to-job analysis pipeline.
-
----
-
-### Phase 2 — Job Hub & Recommendations
-
-Users move from analyzing a single job description to discovering jobs.
-
-The system will provide:
-
-* Ingestion of job postings from Greenhouse, Lever, and Ashby into the database
-* Ranking of a user's resume against all stored jobs using pgvector similarity search
-* A job feed ordered by match score
-* Saved jobs and stored match results
-* Role-specific recommendations
-* Resume improvement, structural, skill, and keyword suggestions
-* Potentially AI-generated revised resume content
-
-Phase 2 is dependent on the successful completion of the Phase 1 analysis pipeline.
-
----
-
-### Phase 3 — Automated Application Handling
-
-**Stretch Goal — Out of Scope for Initial Prototype**
-
-The system could potentially:
-
-* Locate active job listings
-* Select appropriate positions
-* Use a revised resume
-* Populate application information
-* Submit applications automatically
-
-This phase is intentionally treated as a stretch goal because automated job application workflows introduce significant engineering complexity and potential Terms of Service restrictions across job boards and ATS platforms.
-
-Phase 3 is **not required for the S1–S7 prototype deliverable**.
-
----
-
-## Repository Structure
-
-```text
-jobfit/
-│
-├── frontend/                       # React application
-│   ├── src/
-│   │   ├── components/             # Reusable UI components
-│   │   ├── pages/                  # Application pages (job feed, upload, results)
-│   │   ├── hooks/                  # Custom React hooks
-│   │   ├── services/               # API/client services
-│   │   └── context/                # React context/providers
-│   ├── package.json
-│   └── README.md
-│
-├── backend/                        # FastAPI application
-│   ├── app/
-│   │   ├── __init__.py
-│   │   ├── main.py                 # FastAPI entry point
-│   │   ├── config.py               # Settings / environment configuration
-│   │   │
-│   │   ├── auth/
-│   │   │   └── dependencies.py     # Supabase JWT verification
-│   │   │
-│   │   ├── users/
-│   │   │   ├── router.py
-│   │   │   ├── schemas.py
-│   │   │   └── models.py
-│   │   │
-│   │   ├── resumes/
-│   │   │   ├── __init__.py
-│   │   │   ├── router.py           # PDF upload endpoint
-│   │   │   ├── schemas.py
-│   │   │   ├── service.py
-│   │   │   ├── models.py           # Extracted resume data + embedding
-│   │   │   ├── parser.py           # PyMuPDF text and layout extraction
-│   │   │   └── sections.py         # Resume section detection
-│   │   │
-│   │   ├── jobs/
-│   │   │   ├── router.py           # Job feed, saved jobs
-│   │   │   ├── schemas.py
-│   │   │   ├── service.py
-│   │   │   ├── models.py           # job, company, saved_job
-│   │   │   └── ranking.py          # pgvector similarity search across jobs
-│   │   │
-│   │   ├── ingestion/
-│   │   │   ├── service.py
-│   │   │   ├── normalizer.py       # Maps provider payloads to the job model
-│   │   │   └── providers/
-│   │   │       ├── greenhouse.py
-│   │   │       ├── lever.py
-│   │   │       └── ashby.py
-│   │   │
-│   │   ├── analysis/
-│   │   │   ├── router.py           # Analyze resume against a job description
-│   │   │   ├── schemas.py
-│   │   │   ├── service.py          # Orchestrates the analysis pipeline
-│   │   │   ├── models.py           # match_result
-│   │   │   ├── nlp_analyzer.py
-│   │   │   ├── structure_analyzer.py
-│   │   │   ├── matcher.py          # TF-IDF + semantic similarity
-│   │   │   ├── embeddings.py
-│   │   │   └── feedback.py         # Anthropic API
-│   │   │
-│   │   └── database/
-│   │       ├── base.py
-│   │       └── session.py
-│   │
-│   ├── scripts/
-│   │   ├── __init__.py
-│   │   ├── inspect_resume.py       # Inspect resume parsing output
-│   │   └── ingest_jobs.py          # Fetches and stores job postings
-│   │
-│   ├── tests/                      # Mirrors the app/ domains
-│   │   ├── auth/
-│   │   ├── resumes/
-│   │   │   ├── conftest.py
-│   │   │   ├── test_pipeline.py
-│   │   │   ├── test_router.py
-│   │   │   └── test_sections.py
-│   │   ├── jobs/
-│   │   ├── ingestion/
-│   │   └── analysis/
-│   │
-│   ├── migrations/                 # Alembic database migrations
-│   ├── Dockerfile
-│   ├── pytest.ini
-│   ├── requirements.txt
-│   ├── requirements-dev.txt
-│   └── README.md
-│
-├── docs/                           # Project documentation
-│   ├── requirements/
-│   ├── architecture/
-│   ├── uml/
-│   ├── api/
-│   └── wireframes/
-│
-├── .github/
-│   └── workflows/
-│       ├── backend.yml             # Backend CI
-│       └── frontend.yml            # Frontend CI
-│
-├── .env.example
-├── .gitignore
-├── docker-compose.yml
-└── README.md
-```
-
-### Backend Organization
-
-The backend is organized by domain rather than by layer. Each folder under `backend/app/` owns everything for one part of the application, so a feature branch such as `feature/resume-upload` mostly stays inside `resumes/`.
-
-A domain typically contains:
-
-* `router.py` — FastAPI route handlers
-* `schemas.py` — Pydantic request and response models
-* `service.py` — business logic
-* `models.py` — SQLAlchemy tables for that domain
-
-Shared database setup (`Base`, sessions) lives in `database/`. Authentication is handled by Supabase, so `auth/` only verifies the JWT and exposes the current user to routes. Database changes go through Alembic migrations in `migrations/`.
-
----
-
-## Getting Started
-
-### Prerequisites
-
-Install the following before starting development:
-
-* Git
-* Node.js 20+
-* Python 3.11+
-* Docker
-* Docker Compose
-* A PostgreSQL database (with the pgvector extension) or a local PostgreSQL instance
-* A Supabase project for authentication
-
-### Clone the Repository
-
-```bash
-git clone https://github.com/<organization>/jobfit.git
-cd jobfit
-```
-
-### Backend Setup
-
-```bash
+```sh
+cp .env.example backend/.env
 cd backend
-
-python -m venv venv
-
-# macOS / Linux
-source venv/bin/activate
-
-# Windows
-venv\Scripts\activate
-
-pip install -r requirements.txt
-pip install -r requirements-dev.txt   # testing and development tools
-python -m spacy download en_core_web_sm
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+uvicorn main:app --reload
 ```
 
-Start the FastAPI server:
+Fill in `backend/.env` before starting. The API is at `http://localhost:8000`;
+interactive endpoint documentation is at `http://localhost:8000/docs`.
 
-```bash
-uvicorn app.main:app --reload
-```
+In a second terminal:
 
-The API will be available locally at:
-
-```text
-http://localhost:8000
-```
-
-FastAPI's interactive API documentation will be available at:
-
-```text
-http://localhost:8000/docs
-```
-
-### Loading Job Postings
-
-To populate the job hub, run the ingestion script. It pulls postings from the Greenhouse, Lever, and Ashby APIs, generates embeddings, and stores them in PostgreSQL.
-
-```bash
-cd backend
-python -m scripts.ingest_jobs
-```
-
-The script can be run manually during development. How often it runs in production is still an open decision (see [Open Decisions](#open-decisions)).
-
-### Frontend Setup
-
-Open another terminal:
-
-```bash
+```sh
 cd frontend
-npm install
+cp .env.example .env.local
+npm ci
 npm run dev
 ```
 
-The frontend will normally be available at:
+Configure the frontend environment, then open the URL printed by Vite (normally
+`http://localhost:5173`). Database schema and the private PDF bucket must exist.
+Apply timestamped migrations to a disposable local/staging database through the
+Supabase CLI; review hosted changes before applying them. Do not reset a hosted
+project. See [backend deployment](docs/deployment/backend.md).
 
-```text
-http://localhost:5173
+## Docker setup
+
+Use Docker Compose 2.24.4 or newer. The base `docker-compose.yml` is the
+production configuration: a multi-stage Python 3.11 slim image runs as UID 10001,
+with a read-only filesystem, a temporary `/tmp`, no host-published ports, and no
+source mounts. Tests, scripts, development dependencies, and env files are excluded
+from the image. A reverse proxy on the Compose network must supply TLS and ingress.
+
+For production, copy `.env.example` to `backend/.env.production` and replace the
+local URLs, database connection, CORS origins, and keys with production settings.
+Use a database connection with the required TLS mode. The env file stays on the
+host; it is not baked into the image. Builds require no secrets, but starting the
+API requires valid connection/auth settings and applied migrations.
+
+Always select the base explicitly to avoid the automatic development override:
+
+```sh
+docker compose -f docker-compose.yml config --quiet
+docker compose -f docker-compose.yml build
+docker compose -f docker-compose.yml up -d
 ```
 
-### Docker
+Operational scripts run separately from a checkout with backend dependencies;
+they are deliberately absent from the runtime image. See
+[backend deployment](docs/deployment/backend.md) for migration and acceptance checks.
 
-To run the project's services through Docker Compose:
+For development, plain `docker compose` automatically merges
+`docker-compose.override.yml`. That file adds reload, the source mount, a
+container-to-host gateway, and loopback-only backend/database port mappings.
+Its `backend/.env.docker` replaces the production env file.
 
-```bash
-docker compose up --build
+Start Supabase Local first using the Supabase CLI (`supabase start`) from the
+repository root, then review its migrations. Copy the container template:
+
+```sh
+cp backend/.env.docker.example backend/.env.docker
 ```
 
-To stop the containers:
+Fill server credentials from your local Supabase settings; put only the public
+anon key in `frontend/.env.local`. Optional provider keys may remain empty. Then:
 
-```bash
-docker compose down
+```sh
+docker compose up --build backend
 ```
 
----
+The container template uses `host.docker.internal` to reach Supabase on the host;
+the development override supplies the host-gateway mapping for Linux too.
+`SUPABASE_URL` also determines the accepted JWT
+issuer: confirm it matches your project's token issuer, and make the JWKS and
+Storage URLs reachable from the backend container before testing authentication.
+Placeholder credentials do not provide a working hosted database or real login.
 
-## Environment Variables
+The `database-only` profile starts plain pgvector PostgreSQL for experiments; it
+does not supply the Supabase Auth/Storage services or their schema. Do not use it
+as a substitute for Supabase Local or a configured hosted project.
 
-Environment files should **never be committed to GitHub**.
+## Environment variables
 
-The repository provides an `.env.example` file at the root containing the variables required for local development. Copy it to `.env` and fill in your own values.
+Backend (`backend/.env`, ignored by Git):
 
-### Backend
-
-Example:
-
-```env
-DATABASE_URL=
-
-ANTHROPIC_API_KEY=
-
-# Semantic embedding provider (if VoyageAI is selected)
+```dotenv
+DATABASE_URL=postgresql://postgres:postgres@localhost:54322/postgres
+SUPABASE_URL=http://127.0.0.1:54321
+SUPABASE_JWKS_URL=http://127.0.0.1:54321/auth/v1/.well-known/jwks.json
+SUPABASE_SERVICE_ROLE_KEY=
+CORS_ORIGINS=["http://localhost:5173"]
 VOYAGE_API_KEY=
-
-# Authentication (Supabase)
-SUPABASE_URL=
-SUPABASE_JWT_SECRET=
+VOYAGE_MODEL=voyage-4-lite
+EMBEDDING_DIM=1024
+ANTHROPIC_API_KEY=
+ANTHROPIC_MODEL=claude-opus-5-5
+JSEARCH_API_KEY=
+RECOMMENDATION_SEARCH_MODE=hnsw
+RECOMMENDATION_HNSW_EF_SEARCH=400
+TEST_DATABASE_URL=
 ```
 
-### Frontend
+- `DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_JWKS_URL` are required to start
+  the API. Templates contain public local-development defaults, not hosted credentials.
+- `SUPABASE_SERVICE_ROLE_KEY` is required for server-side PDF upload and deletion. Use the
+  matching project's service-role JWT or secret key only on the backend; missing
+  or public credentials fail closed. Other features can start without this key.
+- `EMBEDDING_DIM` must remain `1024` to match the database schema.
+- `TEST_DATABASE_URL` is test-only; export it in the test process environment when
+  running integration tests against a disposable, migrated loopback database.
+  The test suite does not load this setting from the backend `.env` file.
+- Voyage is required to create resume/job vectors. Without it, uploads and
+  ingestion still save data but skip vectors. Indexed-job comparisons require a
+  usable resume vector. Pasted descriptions remain analyzable with a 60/40
+  keyword/TF-IDF fallback and null semantic score when vectors are unavailable.
+  Fallback reason and scoring version are recorded with the saved analysis.
+- Anthropic enables editor chat. Without it, preview, manual editing, PDF export,
+  and save remain available. `ANTHROPIC_MODEL` overrides the configured default.
+- JSearch is optional; stored/local job search works without it.
+- `VOYAGE_MODEL` defaults to `voyage-4-lite`; vectors use 1,024 dimensions. Pasted
+  descriptions use semantic scoring only when the stored resume model matches
+  the configured model and its content hash is current.
 
-Example:
+Frontend (`frontend/.env.local`, ignored by Git):
 
-```env
-VITE_API_BASE_URL=
-
-# Authentication (Supabase)
-VITE_SUPABASE_URL=
-VITE_SUPABASE_ANON_KEY=
+```dotenv
+VITE_API_BASE_URL=http://localhost:8000
+VITE_SUPABASE_URL=http://127.0.0.1:54321
+VITE_SUPABASE_ANON_KEY=replace_with_local_supabase_anon_key
 ```
 
-> Never commit `.env` files, API keys, service-account credentials, database passwords, or other secrets.
+The checked-in frontend key is a dummy placeholder: replace it with the public
+anon key from `supabase status` or your hosted project settings. Frontend values
+are public build-time configuration; rebuild after changing them.
 
----
+The extra environment references in `supabase/config.toml` belong to optional
+Supabase features: `OPENAI_API_KEY` (Studio AI),
+`SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN` (disabled Twilio),
+`SUPABASE_AUTH_EXTERNAL_APPLE_SECRET` (disabled Apple), and
+`S3_HOST`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` (experimental storage).
+They are not backend startup requirements; leave those features disabled unless
+you intentionally configure them.
+
+Enable Google sign-in and allowed redirect URLs in the matching Supabase project.
+Real secrets belong in local or hosting environment settings, not committed files.
+
+## Jobs, embeddings, and indexing
+
+From `backend/`, after schema setup:
+
+```sh
+python -m scripts.ingest_jobs --only ashby --limit 2
+python -m scripts.embed_jobs --limit 1000
+python -m scripts.create_vector_index
+```
+
+New or changed jobs are embedded during ingestion when Voyage is configured.
+HNSW indexes are maintained by PostgreSQL as embeddings change. For a populated
+hosted database, create the index concurrently before applying the matching schema
+migration. Use `RECOMMENDATION_SEARCH_MODE=exact` to explicitly bypass ANN.
+HNSW recommendations retry exact search when the shortlist is underfilled.
+
+See [matching behavior](docs/deployment/matching.md) and
+[vector index investigation and rollout](docs/deployment/vector-index-investigation.md).
+Ingestion scheduling and deployment hosting are operational choices; this repo
+does not implement automatic application submission to employers.
 
 ## Testing
 
-### Backend
+Backend:
 
-Backend tests are organized by domain under `backend/tests/`, mirroring `backend/app/`. Pytest settings live in `backend/pytest.ini`, and test dependencies are in `requirements-dev.txt`.
-
-Run all backend tests:
-
-```bash
+```sh
 cd backend
-pytest
+python -m ruff check .
+python -m pytest -q -rs
 ```
 
-Run the tests for one domain:
+Provider calls are mocked. Database-dependent tests explicitly skip when
+`TEST_DATABASE_URL` is unset. Set it only to a disposable local Supabase test
+database with all migrations applied; non-loopback targets are rejected. Tests insert/delete fixtures and do not
+verify real provider credentials or deployed Google sign-in.
 
-```bash
-pytest tests/resumes
-```
+Frontend:
 
-Run a specific test file:
-
-```bash
-pytest tests/analysis/test_matcher.py
-```
-
-### Frontend
-
-Run frontend tests:
-
-```bash
+```sh
 cd frontend
 npm test
+npm run lint
+npm run build
 ```
 
-### Continuous Integration
+Frontend tests cover request deduplication, document change tracking, editor
+prompt/target behavior, and analysis form routing/errors using DOM components
+and mocked API boundaries. They do not replace real browser acceptance testing.
+See [test plan and manual acceptance cases](docs/testing/test-plan.md). Automated
+browser end-to-end coverage and production-provider tests are not claimed.
+[GitHub Actions CI](.github/workflows/ci.yml) runs on pushes to `main` and `develop`
+and pull requests targeting either branch. Its independent checks are `Backend checks`,
+`Frontend checks`, and `Production image`. Backend CI lints for Python correctness
+and runs the complete suite against a disposable Supabase database with all
+migrations applied. Frontend CI runs lint, application/test type checks, unit/UI
+tests, and a production build. Docker CI validates/builds the explicit production
+base and checks UID 10001 and excluded development artifacts. All use placeholder
+configuration; no repository secrets, publishing, or deployment are needed.
 
-Pull requests should automatically run:
-
-* Backend tests
-* Frontend tests
-* Linting
-* Basic build validation
-
-A pull request should not be merged when required CI checks fail.
-
----
-
-## Development Workflow
-
-JobFit uses a feature-branch workflow.
-
-### Branches
-
-```text
-main
-  │
-  └── develop
-       ├── feature/authentication
-       ├── feature/database-schema
-       ├── feature/resume-parser
-       ├── feature/job-matching
-       ├── feature/job-ingestion
-       ├── feature/job-feed
-       └── fix/pdf-parser
-```
-
-`feature/database-schema` is the branch for database design work. It covers the SQLAlchemy `models.py` files in each domain, the shared setup in `backend/app/database/`, the Alembic configuration and migrations in `backend/migrations/`, and the ER diagram in `docs/architecture/`. Other features depend on these tables, so open a small Pull Request early and merge it into `develop` before the dependent branches go too far.
-
-### Branch Naming
-
-Use:
-
-```text
-feature/<short-description>
-```
-
-for new functionality.
-
-Example:
-
-```bash
-git checkout develop
-git pull origin develop
-git checkout -b feature/resume-parser
-```
-
-For bug fixes:
-
-```text
-fix/<short-description>
-```
-
-Example:
-
-```bash
-git checkout -b fix/pdf-extraction
-```
-
-### Pull Requests
-
-1. Create a branch from `develop`.
-2. Implement the feature or fix.
-3. Test your changes locally.
-4. Commit your changes with a descriptive message.
-5. Push your branch to GitHub.
-6. Open a Pull Request into `develop`.
-7. Have at least one team member review the changes.
-8. Ensure all CI checks pass.
-9. Merge the Pull Request after approval.
-10. Periodically merge stable `develop` changes into `main`.
-
-### Commit Examples
-
-Use descriptive commit messages:
-
-```text
-feat: add resume PDF upload
-feat: implement TF-IDF job matching
-feat: add Greenhouse job ingestion
-feat: add pgvector job ranking
-feat: add SQLAlchemy models and initial Alembic migration
-fix: handle malformed resume PDFs
-test: add matcher unit tests
-docs: update API documentation
-refactor: separate NLP analysis service
-```
-
----
-
-## Open Decisions
-
-The following architectural decisions are still being evaluated:
-
-### Database Hosting
-
-* Supabase PostgreSQL
-* Railway PostgreSQL
-
-### Semantic Similarity
-
-* RoBERTa / sentence-transformers
-* VoyageAI embeddings
-
-### Job Ingestion Schedule
-
-* Manual runs of the ingestion script
-* Scheduled GitHub Actions workflow
-* Triggered from a FastAPI endpoint
-
----
+Make those three checks required in the organization's `main` and `develop` branch rulesets,
+require pull requests, and prevent direct pushes to enforce the merge gate.
+Committing a workflow alone does not configure branch protection.
+The [November 19 release checks](docs/testing/release-2026-11-19.md) record the
+local database suite, hosted Storage isolation checks and real-browser demo.
 
 ## Contributing
 
-All team members are expected to follow the development workflow described above.
-
-Before opening a Pull Request:
-
-* Ensure the application builds successfully.
-* Run relevant tests.
-* Verify that no secrets or `.env` files are included.
-* Keep commits focused and descriptive.
-* Update documentation when functionality changes.
-* Keep Pull Requests focused on a single feature or fix.
-
-All changes to `main` must go through a Pull Request.
-
----
+Keep changes reviewable, run relevant checks, and update documentation when
+behavior changes. Use isolated branches, open a pull request, and review changes
+before merging. Never commit `.env` files or provider/database credentials.
 
 ## Team
 

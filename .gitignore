@@ -149,6 +149,8 @@ activemq-data/
 
 # Environments
 .env
+.env.*
+!backend/.env.docker.example
 .envrc
 .venv
 env/
@@ -218,12 +220,13 @@ __marimo__/
 .streamlit/secrets.toml
 
 # JobFit
-frontend/node_modules/
+node_modules/
 frontend/dist/
 
 # Environment files
 .env
 backend/.env
+backend/.env.docker
 frontend/.env
 frontend/.env.local
 
@@ -234,5 +237,16 @@ frontend/.env.local
 # macOS
 .DS_Store
 
-#supabase 
-supabase/.temp/ and supabase/.branches/
+.claude/
+
+# MCP
+.mcp.json
+# Supabase local state
+supabase/.temp/
+supabase/.branches/
+
+# Private release backups and local test credentials; never commit these.
+.release-private/
+
+# Generated release logs and screenshots; keep tests and summaries in Git.
+docs/testing/evidence/

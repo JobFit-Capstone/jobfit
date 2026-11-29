@@ -1,0 +1,322 @@
+import {
+  ArrowLeft, CheckCheck, Download, Eye, FileText, Loader2, PanelRightClose, Pencil, Save, Sparkles,
+} from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import EditorChat from '../components/editor/EditorChat'
+import ResumePreview from '../components/editor/ResumePreview'
+import { EditorSkeleton, PdfSkeleton } from '../components/Skeleton'
+import { ErrorMessage } from '../components/StatusMessage'
+import { useAuth } from '../context/AuthContext'
+import { useSavedJobs } from '../context/useSavedJobs'
+import { useApi } from '../hooks/useApi'
+import { MAX_FILENAME_LENGTH, useResumeEditor } from '../hooks/useResumeEditor'
+import { useSlowRequest } from '../hooks/useSlowRequest'
+import { getAnalysisDetail, getJob, openResumeEditor, renderResumePdf } from '../services/api'
+import { editorHandoff } from '../utils/analysisPresentation'
+import { loadResumePdf } from '../services/resumeStorage'
+import type { JobOut } from '../types/api'
+import type { EditorDocumentResponse, ResumeBlock } from '../types/editor'
+import { highlightOf, markAllReviewed } from '../utils/resumeDocument'
+import { errorMessage } from '../utils/validation'
+
+export default function ResumeEditorPage() {
+  const { id } = useParams()
+  const [params] = useSearchParams()
+  const jobId = params.get('job')
+  const analysisId = params.get('analysis')
+  const actionId = params.get('action')
+  const { session } = useAuth()
+  const userId = session?.user.id
+  if (!id || !userId) return <EditorSkeleton label="Loading…" />
+  return <EditorLoader key={`${userId}/${id}/${jobId ?? ''}/${analysisId ?? ''}/${actionId ?? ''}`} resumeId={id} userId={userId} jobId={jobId} analysisId={analysisId} actionId={actionId} />
+}
+
+function EditorLoader({ resumeId, userId, jobId, analysisId, actionId }: {
+  resumeId: string; userId: string; jobId: string | null; analysisId: string | null; actionId: string | null
+}) {
+  const load = useCallback(async () => {
+    const handoff = analysisId && actionId
+      ? editorHandoff(await getAnalysisDetail(analysisId), resumeId, actionId) : null
+    const targetJob = handoff?.targetJob ?? (jobId ? await getJob(jobId) : undefined)
+    // Older resumes may have no stored PDF; the backend then uses the saved text.
+    const pdf = await loadResumePdf(userId, resumeId).catch(() => null)
+    const opened = await openResumeEditor(resumeId, pdf)
+    return { opened, targetJob, initialPrompt: handoff?.initialPrompt }
+  }, [jobId, resumeId, userId, analysisId, actionId])
+  const { data, error, retry } = useApi(load)
+  const slow = useSlowRequest(!data && !error)
+
+  if (error) {
+    return (
+      <div className="space-y-4">
+        <ErrorMessage message={error} onRetry={retry} />
+        {(jobId || analysisId) && <Link to={`/documents/${resumeId}/edit`} className="block text-sm underline">Open editor without a suggestion</Link>}
+        <Link to="/documents" className="text-sm underline">Back to documents</Link>
+      </div>
+    )
+  }
+  if (!data) return <EditorSkeleton label="Preparing your resume…" slow={slow} />
+  return <ResumeEditor resumeId={resumeId} opened={data.opened} targetJob={data.targetJob} initialPrompt={data.initialPrompt} />
+}
+
+// Renders the actual PDF for the "PDF" view, refreshing shortly after edits.
+function usePdfPreview(resumeId: string, blocks: ResumeBlock[], active: boolean, singlePage: boolean) {
+  const [state, setState] = useState<{ url: string | null; error: string | null }>({ url: null, error: null })
+  const urlRef = useRef<string | null>(null)
+
+  useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current) }, [])
+
+  useEffect(() => {
+    if (!active) return
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      renderResumePdf(resumeId, { blocks }, singlePage).then(
+        (pdf) => {
+          if (cancelled) return
+          const previous = urlRef.current
+          urlRef.current = URL.createObjectURL(pdf)
+          setState({ url: urlRef.current, error: null })
+          // Give the frame a moment to switch before releasing the old file.
+          if (previous) window.setTimeout(() => URL.revokeObjectURL(previous), 1000)
+        },
+        (reason: unknown) => { if (!cancelled) setState((current) => ({ ...current, error: errorMessage(reason) })) },
+      )
+    }, 500)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [resumeId, blocks, active, singlePage])
+
+  return state
+}
+
+const CHAT_OPEN_KEY = 'jobfit:editorChatOpen'
+
+// Remembers whether the chat sidebar was collapsed. Storage can be unavailable.
+function useChatOpen(startOpen: boolean) {
+  const [open, setOpen] = useState(() => {
+    if (startOpen) return true
+    try {
+      return localStorage.getItem(CHAT_OPEN_KEY) !== 'false'
+    } catch {
+      return true
+    }
+  })
+  function update(next: boolean) {
+    setOpen(next)
+    try {
+      localStorage.setItem(CHAT_OPEN_KEY, String(next))
+    } catch {
+      // Ignore; the choice just won't be remembered.
+    }
+  }
+  return [open, update] as const
+}
+
+function ResumeEditor({ resumeId, opened, targetJob, initialPrompt }: {
+  resumeId: string; opened: EditorDocumentResponse; targetJob?: JobOut; initialPrompt?: string
+}) {
+  const [singlePage, setSinglePage] = useState(opened.source_page_count === 1)
+  const editor = useResumeEditor({ resumeId, opened, targetJob, singlePage })
+  const { jobs: savedJobs } = useSavedJobs()
+  const [chatOpen, setChatOpen] = useChatOpen(Boolean(targetJob || initialPrompt))
+  const [view, setView] = useState<'preview' | 'pdf'>('preview')
+  const [showChanges, setShowChanges] = useState(true)
+  const [focus, setFocus] = useState<{ blockId: string; at: number } | null>(null)
+  const [downloading, setDownloading] = useState(false)
+  const [downloadError, setDownloadError] = useState<string | null>(null)
+  const pdf = usePdfPreview(resumeId, editor.tracked.blocks, view === 'pdf', singlePage)
+  const { tracked, setTracked } = editor
+  const exportError = downloadError ?? (!chatOpen ? editor.saveError : null)
+
+  const pending = tracked.removed.length
+    + tracked.blocks.filter((block) => highlightOf(tracked, block.id) !== null).length
+
+  async function download() {
+    setDownloading(true)
+    setDownloadError(null)
+    try {
+      const blob = await renderResumePdf(resumeId, { blocks: tracked.blocks }, singlePage)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = editor.pdfName
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (reason) {
+      setDownloadError(errorMessage(reason, 'Could not create the PDF.'))
+    } finally {
+      setDownloading(false)
+    }
+  }
+
+  function focusBlock(blockId: string) {
+    setView('preview')
+    setShowChanges(true)
+    setFocus({ blockId, at: Date.now() })
+  }
+
+  const toolbarButton =
+    'inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm hover:bg-gray-100 disabled:opacity-50'
+
+  // On large screens the editor is a grid: the toolbar and the chat's title bar
+  // share the first row, so they always match in height, and the chat column's
+  // width animates between open and closed.
+  return (
+    <div className={`grid grid-cols-1 lg:h-full lg:grid-rows-[auto_minmax(0,1fr)] lg:transition-[grid-template-columns] lg:duration-300 lg:ease-in-out motion-reduce:transition-none ${
+      chatOpen ? 'lg:grid-cols-[minmax(0,1fr)_460px] xl:grid-cols-[minmax(0,1fr)_520px]' : 'lg:grid-cols-[minmax(0,1fr)_0px]'}`}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-gray-200 bg-white px-4 py-2.5 lg:col-start-1 lg:row-start-1">
+        <Link to={targetJob ? `/jobs/${targetJob.id}?${new URLSearchParams({ resume: resumeId })}` : '/documents'}
+          className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900">
+          <ArrowLeft size={16} aria-hidden /> {targetJob ? 'Back to job' : 'Documents'}
+        </Link>
+        <div className="min-w-0 flex-1">
+          <h1 className="sr-only">Improve {opened.filename || 'resume'}</h1>
+          <FilenameField value={editor.filename} disabled={editor.saving}
+            onChange={editor.setFilename} onCommit={editor.commitFilename} />
+          <p className="truncate px-1.5 text-xs text-gray-500" role="status">
+            Copy of {opened.filename || 'your resume'} · {editor.saving ? 'Saving…' : editor.dirty ? 'Unsaved changes' : 'No unsaved changes'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="View" className="inline-flex rounded-md border border-gray-300 bg-white p-0.5 text-sm">
+            {(['preview', 'pdf'] as const).map((option) => (
+              <button key={option} type="button" aria-pressed={view === option} onClick={() => setView(option)}
+                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 ${view === option ? 'bg-gray-900 text-white' : 'hover:bg-gray-100'}`}>
+                {option === 'preview' ? <><Eye size={14} aria-hidden /> Changes</> : <><FileText size={14} aria-hidden /> PDF</>}
+              </button>
+            ))}
+          </div>
+          <label className="inline-flex items-center gap-1.5 text-sm">
+            <input type="checkbox" checked={singlePage} disabled={editor.streaming || editor.saving || downloading}
+              onChange={(event) => setSinglePage(event.target.checked)} />
+            Fit to one page
+          </label>
+          {view === 'preview' && (
+            <label className="inline-flex items-center gap-1.5 text-sm">
+              <input type="checkbox" checked={showChanges} onChange={(event) => setShowChanges(event.target.checked)} />
+              Highlight changes
+            </label>
+          )}
+          {view === 'preview' && showChanges && pending > 0 && (
+            <button type="button" className={toolbarButton} disabled={editor.streaming}
+              onClick={() => setTracked(markAllReviewed)}>
+              <CheckCheck size={16} aria-hidden /> Mark all reviewed ({pending})
+            </button>
+          )}
+          <button type="button" className={toolbarButton} disabled={downloading} onClick={() => void download()}>
+            {downloading ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Download size={16} aria-hidden />} Download
+          </button>
+          <button type="button" disabled={editor.saving || editor.streaming} onClick={() => void editor.save()}
+            className="inline-flex items-center gap-1.5 rounded-md bg-gray-900 px-3 py-1.5 text-sm text-white hover:bg-gray-700 disabled:opacity-50">
+            <Save size={16} aria-hidden /> Save resume
+          </button>
+          {!chatOpen && (
+            <button type="button" onClick={() => setChatOpen(true)} aria-expanded={false} aria-controls="editor-chat"
+              aria-label={editor.streaming ? 'Open the AI editor (working)' : 'Open the AI editor'} title="Open the AI editor"
+              className="relative rounded-md bg-gray-900 p-2 text-white hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900">
+              <Sparkles size={16} aria-hidden />
+              {editor.streaming && (
+                <span className="absolute -right-1 -top-1 flex h-3 w-3" aria-hidden>
+                  <span className="absolute h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative h-3 w-3 rounded-full border-2 border-white bg-emerald-500" />
+                </span>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <section aria-label="Resume preview" className="relative h-[75vh] min-h-0 lg:col-start-1 lg:row-start-2 lg:h-auto">
+        {exportError && <div className="absolute inset-x-4 top-3 z-10"><ErrorMessage message={exportError} /></div>}
+        {view === 'preview' ? (
+          <ResumePreview
+            tracked={tracked}
+            onChange={setTracked}
+            showChanges={showChanges}
+            readOnly={editor.streaming}
+            lastEdit={editor.lastEdit}
+            follow={editor.streaming}
+            focus={focus}
+          />
+        ) : pdf.error ? (
+          <div className="p-4"><ErrorMessage message={pdf.error} /></div>
+        ) : pdf.url ? (
+          <iframe title="PDF preview of the edited resume" src={pdf.url} className="h-full w-full" />
+        ) : (
+          <PdfSkeleton label="Rendering PDF…" className="h-full" />
+        )}
+      </section>
+
+      {/* Spans both rows as a subgrid. Its contents keep their width and are clipped
+          as the column narrows, so the chat slides out to the right. It stays
+          mounted while closed, so a draft message survives. */}
+      <aside id="editor-chat" aria-label="AI editor chat" inert={!chatOpen}
+        className={`flex min-w-0 flex-col overflow-hidden transition-opacity duration-300 motion-reduce:transition-none lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:grid lg:grid-rows-subgrid ${
+          chatOpen ? 'opacity-100' : 'pointer-events-none opacity-0 max-lg:hidden'}`}>
+        <div className="flex items-center justify-between border-y border-gray-200 bg-white px-4 py-2.5 lg:w-[460px] lg:border-l lg:border-t-0 xl:w-[520px]">
+          <h2 className="flex items-center gap-2 text-sm font-semibold"><Sparkles size={16} aria-hidden /> AI editor</h2>
+          <button type="button" onClick={() => setChatOpen(false)} aria-expanded aria-controls="editor-chat"
+            aria-label="Collapse the AI editor" title="Collapse the AI editor"
+            className="rounded-md p-1.5 text-gray-600 hover:bg-gray-100 hover:text-gray-900">
+            <PanelRightClose size={18} aria-hidden />
+          </button>
+        </div>
+        <div className="flex h-[80vh] min-h-0 flex-col border-gray-200 bg-gray-50 lg:h-auto lg:w-[460px] lg:border-l xl:w-[520px]">
+          <EditorChat
+            initialPrompt={initialPrompt}
+            messages={editor.messages}
+            aiEnabled={opened.ai_enabled}
+            streaming={editor.streaming}
+            saving={editor.saving}
+            savedJobs={savedJobs}
+            targetJobs={editor.targetJobs}
+            maxTargetJobs={editor.maxTargetJobs}
+            undoableTurnId={editor.undoableTurnId}
+            pendingQuestionsId={editor.pendingQuestionsId}
+            onSend={(text) => void editor.send(text)}
+            onAnswer={(turnId, answers) => void editor.answer(turnId, answers)}
+            onStop={editor.stop}
+            onAddJob={editor.addTargetJob}
+            onRemoveJob={editor.removeTargetJob}
+            onUndo={editor.undoTurn}
+            onFocusBlock={focusBlock}
+          />
+        </div>
+      </aside>
+    </div>
+  )
+}
+
+// The save name, edited in place. The field sizes itself to its text.
+function FilenameField({ value, disabled, onChange, onCommit }: {
+  value: string
+  disabled: boolean
+  onChange: (value: string) => void
+  onCommit: () => void
+}) {
+  const text = 'text-lg font-semibold'
+  return (
+    <div className="flex min-w-0 items-center">
+      <label htmlFor="resume-filename" className="sr-only">File name</label>
+      <span className="inline-grid min-w-0 max-w-full">
+        <span aria-hidden className={`invisible col-start-1 row-start-1 overflow-hidden whitespace-pre border border-transparent pl-1.5 pr-0.5 ${text}`}>
+          {value || ' '}
+        </span>
+        <input id="resume-filename" value={value} disabled={disabled} maxLength={MAX_FILENAME_LENGTH}
+          spellCheck={false} placeholder="File name"
+          onChange={(event) => onChange(event.target.value)}
+          onBlur={onCommit}
+          onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+          title="Rename the saved file"
+          className={`col-start-1 row-start-1 w-full min-w-[4ch] rounded-md border border-transparent bg-transparent pl-1.5 pr-0.5 ${text} hover:border-gray-300 focus:border-gray-400 focus:bg-white focus:outline-none`} />
+      </span>
+      <span className={`${text} text-gray-400`}>.pdf</span>
+      <Pencil size={14} className="ml-1.5 shrink-0 text-gray-400" aria-hidden />
+    </div>
+  )
+}

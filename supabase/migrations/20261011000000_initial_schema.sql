@@ -12,7 +12,7 @@ returns trigger
 language plpgsql
 security definer set search_path = ''
 as $func$
-begin  
+begin
   insert into public.profiles (id, email, full_name)
   values (new.id, new.email, new.raw_user_meta_data ->> 'full_name');
   return new;
@@ -163,6 +163,3 @@ create policy "read skills" on skills
 
 create policy "read job sources" on job_sources
   for select to authenticated using (true);
-
-
-  

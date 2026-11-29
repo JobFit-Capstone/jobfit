@@ -1,15 +1,40 @@
+# Production base. Always select this file explicitly when deploying:
+# docker compose -f docker-compose.yml up -d --build
 services:
-  postgres:
-    image: pgvector/pgvector:pg16
-    container_name: jobfit-db
-    environment:
-      POSTGRES_DB: jobfit
-      POSTGRES_USER: jobfit
-      POSTGRES_PASSWORD: jobfit
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-
-volumes:
-  postgres_data:
+  backend:
+    image: jobfit-backend:${JOBFIT_IMAGE_TAG:-local}
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: runtime
+    # Optional at build/config time. Runtime Settings fails closed if required
+    # connection/auth configuration has not been supplied for deployment.
+    env_file:
+      - path: ./backend/.env.production
+        required: false
+    user: "10001:10001"
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=67108864,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    restart: unless-stopped
+    stop_grace_period: 20s
+    # A reverse proxy on this network supplies TLS/ingress. Nothing is published
+    # to the host by the production base, including port 8000.
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

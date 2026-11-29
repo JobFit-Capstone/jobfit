@@ -31,7 +31,10 @@ an OAuth acceptance run or proof that every hosted route is secure.
    skips. Hosted HTTP tests used two temporary accounts and test objects that
    were removed afterward; see [release evidence](testing/release-2026-11-19.md).
 
-## Observed controls
+## Observed controls (November 19 snapshot)
+
+The table records the controls observed on November 19. Upload and Storage write
+behavior was subsequently tightened; use the current controls below for rollout.
 
 | Boundary | Source / observation | Limit |
 | --- | --- | --- |
@@ -41,6 +44,27 @@ an OAuth acceptance run or proof that every hosted route is secure.
 | Storage | Configured bucket is private, limit 5,242,880 bytes, MIME `application/pdf`. Exactly three observed object policies scope SELECT/INSERT/DELETE to bucket `resume-pdfs` and first path segment equal to `auth.uid()`. | MIME metadata is not byte-level PDF validation. The API validates submitted bytes separately. SQL metadata inspection is not a two-account HTTP test. |
 | Database | All 16 observed public tables have RLS enabled; observed policies on resumes, sections, skills, private jobs, matches and embeddings are account-scoped. | RLS enabled alone does not prove every grant or policy is correct. No live adversarial writes were attempted. |
 | Rendering | Resume block text/metadata is HTML-escaped before server PDF rendering; editor DTOs bound block counts/text/history/jobs. | AI factual correctness and prompt-injection resistance are not guaranteed by authentication or escaping. |
+
+### Current upload and Storage controls
+
+These describe the current source and required migration state, not proof that
+the hosted project has been upgraded.
+
+- Authentication finishes before multipart parsing. Upload middleware caps the
+  complete request body at 5 MiB with a 15-second body-read deadline; PDF parsing
+  runs in a disposable process with a 10-second deadline and a 200,000-character
+  extraction cap.
+- Original PDFs are uploaded through authenticated
+  `POST /api/resumes/{resume_id}/pdf`. The backend checks ownership and saved-text
+  consistency before writing to private Storage. Browser reads remain
+  account-scoped; restrictive policies deny direct browser inserts and updates.
+- Migration `20261125000000` adds a Storage metadata trigger that requires an
+  existing owned resume. Compatible row locks serialize uploads with deletion,
+  including delayed privileged writes. Backend deletion removes the PDF before
+  committing the database deletion; a Storage failure preserves the row for retry.
+- The November 19 hosted HTTP results predate these changes and do not establish
+  acceptance of the current backend upload flow. Run the updated two-account
+  acceptance check against the intended staging API and migrated Supabase project.
 
 The database inventory was made with `python -m scripts.audit_security`, which
 sets a read-only transaction and outputs metadata rather than user rows or

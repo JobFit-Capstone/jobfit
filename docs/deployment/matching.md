@@ -7,17 +7,24 @@
    sections, and skills. The response is ordinary JSON for the UI.
 3. When Voyage is configured, the backend embeds resume content as a query and
    saves its vector. Job ingestion embeds job content as documents with the same
-   model and dimension. The backend does not store PDF bytes in PostgreSQL;
-   the browser persists the PDF separately in private Supabase Storage.
+   model and dimension. The backend does not store PDF bytes in PostgreSQL.
 4. Recommendations and indexed-job matches reuse stored vectors with pgvector
    cosine distance. Pasted-description analyses call Voyage once for a compatible
    job document vector and compare it with the stored resume vector. Neither path
    reparses the PDF or calls Claude for a score.
-5. After parsing succeeds, the browser saves the original PDF to private Supabase
-   Storage for preview and download in Documents.
+5. After parsing succeeds, the browser sends the original PDF to authenticated
+   `POST /api/resumes/{resume_id}/pdf`. The backend verifies ownership and that
+   the PDF text matches the saved resume, then writes it to private Supabase
+   Storage for preview and download in Documents. Browser reads remain
+   account-scoped; direct browser inserts and updates are denied by the
+   `20261125000000` migration.
 
-PDF request handling uses FastAPI's `UploadFile`; its multipart implementation may
-spool uploads to temporary disk.
+Authentication completes before multipart parsing. Upload middleware bounds the
+complete request body, including multipart overhead, to 5 MiB with a 15-second
+body-read deadline before passing bytes to the multipart parser. PDF parsing runs
+in a disposable process with a 10-second deadline and a 200,000-character
+extraction cap. See [deployment guidance](backend.md) for migration ordering and
+ingress configuration.
 
 ## Endpoints
 
@@ -108,8 +115,9 @@ Generate/backfill job vectors with `python -m scripts.embed_jobs --limit 1000`
 from `backend/`, or refresh them during ingestion. Re-upload a resume that was
 created without an embedding. Ensure Voyage is configured first.
 
-The **For You** section on the Jobs page shows recommendations based on the latest
-resume. **Compare my resume** opens the analysis form with the posting and resume
+The **For You** section on the Jobs page shows recommendations based on the user's
+active resume, falling back to the newest resume when none is chosen.
+**Compare my resume** opens the analysis form with the posting and resume
 preselected. Submitting the form calls the match endpoint and opens the saved
 result. Job search uses the entered query.
 

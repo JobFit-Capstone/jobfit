@@ -55,7 +55,10 @@ is PyMuPDF plus rules, and embeddings use Voyage, not spaCy or RoBERTa. React an
 TypeScript implement the frontend. Claude powers the resume editor. Building
 that AI feature does not establish that an individual used AI coding tools.
 `backend/Dockerfile` and `docker-compose.yml` provide container setup; they do not
-prove deployment. No GitHub Actions workflow is committed in this checkout.
+prove deployment. The committed `.github/workflows/ci.yml` runs backend checks,
+frontend checks, and production-image checks for pushes and pull requests targeting
+`main` or `develop`. A committed workflow does not establish that the current PR
+passed CI or that required checks are enabled in repository rulesets.
 
 Resume bullets should describe only the contributor's own work. Repository
 features, total test counts, team commits and sampled benchmarks do not prove

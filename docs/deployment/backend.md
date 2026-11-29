@@ -96,11 +96,35 @@ PDFs. Post-migration SQL and two-account Storage HTTP checks passed; see
 [release evidence](../testing/release-2026-11-19.md).
 
 The `20261125000000_resume_pdf_upload_guard.sql` migration is required for the
-server-controlled PDF upload flow. Deploy the backend endpoint first, apply this
-migration, then deploy the frontend. Browser writes to `resume-pdfs` are denied;
+server-controlled PDF upload flow. Coordinate it with the active-resume schema
+prerequisite above using the cutover below. Once the guard is applied,
+browser writes to `resume-pdfs` are denied;
 older browser tabs must reload. Browser reads remain account-scoped. PDF writes
 now use authenticated `POST /api/resumes/{resume_id}/pdf` with the same 5 MiB
 complete-body limit. The PDF must match the saved resume's extracted text.
+
+For a first deployment or an upgrade with several pending migrations, use a
+maintenance cutover:
+
+1. Confirm the target project and backup, compare actual schema with migration
+   history, and review `supabase db push --dry-run`. Resolve history gaps before
+   applying SQL; an existing policy or index does not by itself prove an entire
+   migration was applied.
+2. Pause user traffic and writes. On a populated database, create the HNSW index
+   concurrently using `python -m scripts.create_vector_index` before applying its
+   migration, as described in that migration's header.
+3. Apply the reviewed pending migrations, including both the PDF guard and
+   active-resume migration, then run `python -m scripts.check_database`.
+4. Start the new backend with its server-only Storage key, verify `/health`,
+   and deploy the rebuilt frontend. Require old browser tabs to reload.
+5. Run staging acceptance for login, upload/read/delete isolation, active-resume
+   selection and deletion fallback, real providers, and editor streaming before
+   reopening traffic.
+
+If the compatible backend endpoint and all its required schema are already
+deployed, the PDF guard can instead be applied before switching the frontend.
+Do not start the new backend without its active-resume column, or leave the
+old browser-write client serving users after the guard is applied.
 
 The backend serializes PDF upload and deletion on the resume row. The Storage
 metadata trigger independently checks the owned parent using a compatible row

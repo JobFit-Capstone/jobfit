@@ -44,6 +44,8 @@ results, and evidence before submission.
 | BB-09 Save version | Save/export an edited resume, reopen Documents and compare versions. | New PDF and parsed resume exist; original remains; storage errors are reported. |
 | BB-10 Apply/search | Search, paginate, save/unsave, and inspect external apply destinations. | Correct posting links and owned saved state; provider notices do not break local results. |
 | BB-11 Accessibility | Use keyboard for forms, editor suggestions, mentions, review and navigation; check narrow viewport. | Focus, labels, errors, and controls remain usable. This is not a formal accessibility certification. |
+| BB-12 Active resume | Upload two resumes, choose the older one on Profile, sign out/in, and check Jobs and Analyze defaults. Attempt to select another test account's resume, then delete the chosen owned resume. | The choice persists and drives defaults; cross-account selection returns 404; deletion falls back to the newest remaining resume without deleting the profile. |
+| BB-13 Streaming and follow-up | Through the staging ingress, send a job-specific editor request that needs clarification, answer the follow-up, and review/revert an edit. | Streamed edits appear before completion; questions and answers render correctly; the resumed turn keeps the job context; manual edits and review controls remain usable. |
 
 Automated browser end-to-end and broad cross-browser coverage are not currently
 implemented. DOM tests cover user-facing component behavior but cannot prove real
@@ -108,3 +110,74 @@ GitHub-hosted required checks must still pass on the pushed PR commit. Before th
 first backend deployment, review/apply the intended Supabase migrations and perform
 the hosted/browser acceptance steps above. Those operational steps remain separate
 from this source-merge decision; this gate did not merge or deploy the application.
+
+## Operational follow-up — November 28, 2026
+
+Read-only checks were performed against GitHub and the hosted Supabase database
+configured in `backend/.env`. The user has not yet identified that project as the
+intended staging or production target. No migrations, history repairs, hosted
+data changes, branch rules, or deployment changes were made during this follow-up.
+
+### CI on the PR head
+
+[PR #9](https://github.com/JobFit-Capstone/jobfit/pull/9) points to
+`74a262385730cd62cb7cd28ed629621c8d98fdeb`. Its latest
+[pull-request CI run](https://github.com/JobFit-Capstone/jobfit/actions/runs/46221738162)
+completed successfully: `Backend checks`, `Frontend checks`, and `Production image`
+all passed. The push workflow also passed on that SHA. Subsequent commits require
+their own passing checks; these results do not cover uncommitted documentation.
+
+### Required branch checks
+
+Both `main` and `develop` report `protected: false`. The authenticated account has
+repository administration permission, but GitHub denies ruleset and required-check
+access with HTTP 403: "Upgrade to GitHub Pro or make this repository public to
+enable this feature." Configuring enforcement requires an eligible repository
+plan or a separate owner-approved visibility change. No visibility or billing
+change was made. The intended required checks remain `Backend checks`,
+`Frontend checks`, and `Production image`.
+
+### Hosted schema and migration history
+
+`python -m scripts.check_database` confirms required API tables and columns exist,
+but exits unsuccessfully because four local migration versions are not recorded:
+
+| Version | Observed hosted state | Follow-up |
+| --- | --- | --- |
+| `20261106100000` | Account-scoped PDF delete policy exists. | Compare the full definition before considering history reconciliation; blindly replaying `CREATE POLICY` can fail. |
+| `20261109100000` | Private PDF bucket and owner-scoped read/insert policies exist; bucket limits are correct. | Compare all migration effects before recording the version as applied. |
+| `20261118000000` | Partial job-vector HNSW index exists with `m=16` and `ef_construction=64`. | Verify index health and the full definition, then reconcile history as appropriate. |
+| `20261125000000` | PDF guard function/trigger and restrictive insert/update policies are absent; the earlier browser insert policy remains. | Apply the reviewed migration during the coordinated backend/frontend cutover. |
+
+The active-resume migration is recorded, and its composite ownership foreign key
+and unique constraint are present. Schema metadata does not establish authenticated
+browser behavior or prove that all earlier migration effects match the repository.
+The [deployment procedure](../deployment/backend.md#2-review-database-migrations)
+now describes a maintenance cutover that satisfies the PDF guard and active-resume
+prerequisites together. Target confirmation, backup, dry-run review and migration
+history reconciliation remain necessary before executing that plan.
+
+### Staging acceptance
+
+No new real OAuth, Voyage, JSearch, Claude streaming, Storage HTTP isolation, or
+active-resume browser acceptance result is claimed. The configured frontend uses
+`http://localhost:8000` for the API; staging frontend/API URLs and test accounts
+have not been confirmed. The resolved local backend settings have no
+`SUPABASE_SERVICE_ROLE_KEY`, so the backend-controlled original-PDF flow needs
+that server-only credential before acceptance. Use BB-01 through BB-13 and the
+updated `scripts.release_storage_check` against the confirmed staging target.
+
+### Production ingress and quotas
+
+No production host, proxy configuration, deployed endpoint, or quota values have
+been identified, and `backend/.env.production` is absent in this checkout.
+Production ingress, TLS, upload limits, streaming behavior, timeouts and request/
+provider quotas therefore remain unconfigured and unverified in this follow-up.
+Choose the hosting target and limits before applying provider-specific changes.
+
+### Documentation corrections
+
+Matching guidance now describes backend-controlled PDF writes, upload boundaries,
+and active-resume defaults. The security review labels its November 19 table as
+historical and adds current source controls. Limitations now acknowledge the
+committed CI workflow while distinguishing it from enforcement and successful runs.

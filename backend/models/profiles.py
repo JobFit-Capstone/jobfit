@@ -1,8 +1,8 @@
 from uuid import UUID
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import text, Text, ForeignKey, Integer, DateTime, Table, Column
+from sqlalchemy import text, Text, ForeignKey, DateTime, Table, Column
 from sqlalchemy.orm import mapped_column, Mapped, relationship
 from sqlalchemy.dialects.postgresql import UUID as pgUUID
 

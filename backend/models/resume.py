@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import text, Text, ForeignKey, DateTime
 from sqlalchemy.orm import mapped_column, relationship, Mapped
-from sqlalchemy.dialects.postgresql import JSONB, UUID as pgUUID
+from sqlalchemy.dialects.postgresql import UUID as pgUUID
 
 from database.base import Base
 

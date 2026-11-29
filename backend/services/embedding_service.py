@@ -7,7 +7,6 @@ from fastapi import Depends, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 
 from config.settings import settings
-from database.session import get_db
 from libraries.embeddings import voyage_client
 from libraries.embeddings.text_builder import content_hash, resume_text
 from libraries.embeddings.voyage_client import VoyageEmbeddingError

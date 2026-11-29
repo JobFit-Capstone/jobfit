@@ -6,7 +6,7 @@ from models.resume_sections import ResumeSections
 
 from fastapi import Depends
 
-from sqlalchemy import select, insert, update, delete
+from sqlalchemy import select, insert, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 class ResumeSectionsRepository:

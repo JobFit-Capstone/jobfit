@@ -6,7 +6,7 @@ from models.profiles import Profile
 
 from fastapi import Depends
 
-from sqlalchemy import func, select, insert, delete, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 class ProfileRepository:

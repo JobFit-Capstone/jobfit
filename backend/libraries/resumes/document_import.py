@@ -6,7 +6,7 @@ and bullets apart. With text only, the same rules run on wording alone.
 
 import re
 import statistics
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import pymupdf
 from libraries.resumes.parser import MAX_EXTRACTED_CHARACTERS

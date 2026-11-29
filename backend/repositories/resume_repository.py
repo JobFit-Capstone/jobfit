@@ -6,7 +6,7 @@ from models.resume import Resume
 
 from fastapi import Depends
 
-from sqlalchemy import select, insert, update, delete
+from sqlalchemy import select, insert, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 class ResumeRepository:

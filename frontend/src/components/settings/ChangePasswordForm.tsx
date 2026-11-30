@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { errorMessage, MIN_PASSWORD_LENGTH } from "../../utils/validation";
 import FormField from "../FormField";
+import { button } from "../ui";
 import SectionCard from "../SectionCard";
 
 type Field = "current" | "next" | "confirm";
@@ -18,7 +19,7 @@ export default function ChangePasswordForm() {
   if (!hasPassword) {
     return (
       <SectionCard id="password" icon={KeyRound} title="Password">
-        <p className="text-sm text-gray-600">
+        <p className="text-sm text-muted">
           You sign in with Google, so there's no JobFit password to change. Manage your password in your Google
           account.
         </p>
@@ -125,7 +126,7 @@ function PasswordForm() {
         {formError && (
           <p
             role="alert"
-            className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
+            className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
           >
             {formError}
           </p>
@@ -134,7 +135,7 @@ function PasswordForm() {
         <div className="flex flex-wrap items-center justify-end gap-3">
           <p
             role="status"
-            className="mr-auto flex items-center gap-1.5 text-sm text-green-700"
+            className="mr-auto flex items-center gap-1.5 text-sm font-bold text-mint-ink"
           >
             {changed && (
               <>
@@ -145,7 +146,7 @@ function PasswordForm() {
           <button
             type="submit"
             disabled={pending}
-            className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className={button.primary}
           >
             {pending ? "Updating…" : "Update password"}
           </button>

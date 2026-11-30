@@ -16,11 +16,11 @@ interface AvatarProps {
   className?: string
 }
 
-export default function Avatar({ name, className = 'size-9 text-sm' }: AvatarProps) {
+export default function Avatar({ name, className = 'size-11 text-[15px]' }: AvatarProps) {
   return (
     <span
       aria-hidden="true"
-      className={`flex shrink-0 items-center justify-center rounded-full bg-indigo-600 font-semibold text-white ${className}`}
+      className={`flex shrink-0 items-center justify-center rounded-full bg-orange font-bold text-navy ${className}`}
     >
       {initialsFor(name)}
     </span>

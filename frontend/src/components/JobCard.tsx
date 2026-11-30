@@ -1,7 +1,9 @@
-import { ExternalLink, MapPin } from 'lucide-react'
+import { CalendarDays, ExternalLink, MapPin } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { JobOut } from '../types/api'
+import CompanyMark from './CompanyMark'
 import SaveButton from './SaveButton'
+import { button, chip } from './ui'
 
 const employmentLabels: Record<string, string> = {
   fulltime: 'Full-time',
@@ -25,41 +27,78 @@ function formatPostedDate(value: string | null) {
   return `Posted ${date.toLocaleDateString(undefined, { dateStyle: 'medium' })}`
 }
 
-export default function JobCard({ job, detail = false }: { job: JobOut; detail?: boolean }) {
+function jobFacts(job: JobOut) {
   const employment = job.employment_type
   const tags = [
     employment && (employmentLabels[employment.toLowerCase().replace(/[^a-z]/g, '')] ?? employment),
     job.salary_text?.trim() || 'Pay not listed',
     job.department,
-  ].filter(Boolean)
+  ].filter((tag): tag is string => Boolean(tag))
   const location = [job.location, job.is_remote && 'Remote'].filter(Boolean).join(' · ')
-  const posted = formatPostedDate(job.posted_at)
+  const applyUrl = job.apply_url && /^https?:\/\//i.test(job.apply_url) ? job.apply_url : null
+  return { tags: [...new Set(tags)], location, posted: formatPostedDate(job.posted_at), applyUrl }
+}
 
-  return (
-    <article className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-gray-200 bg-white p-5">
-      <div className="space-y-2">
-        {detail ? (
-          <h1 className="text-lg font-semibold">{job.title}</h1>
-        ) : (
-          <h2 className="text-lg font-semibold">
-            <Link to={`/jobs/${job.id}`} className="hover:underline">{job.title}</Link>
-          </h2>
-        )}
-        <p className="text-sm text-gray-700">{job.company_name || 'Company not listed'}</p>
-        {location && <p className="flex items-center gap-1 text-sm text-gray-600"><MapPin size={14} aria-hidden />{location}</p>}
-        {tags.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {[...new Set(tags)].map((tag) => <span key={tag} className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs">{tag}</span>)}
+// `detail` is the header of a job posting; otherwise a card in the saved-jobs grid.
+export default function JobCard({ job, detail = false }: { job: JobOut; detail?: boolean }) {
+  const { tags, location, posted, applyUrl } = jobFacts(job)
+  const company = job.company_name || 'Company not listed'
+
+  if (detail) {
+    return (
+      <article className="space-y-5 rounded-3xl border border-line bg-white p-6">
+        <div className="flex items-center gap-3.5">
+          <CompanyMark name={job.company_name} size="lg" />
+          <div className="min-w-0 space-y-1">
+            <h1 className="font-display text-2xl font-extrabold tracking-[-0.015em]">{job.title}</h1>
+            <p className="text-sm text-muted">{[company, location].filter(Boolean).join(' · ')}</p>
+          </div>
+        </div>
+        {(tags.length > 0 || posted) && (
+          <div className="flex flex-wrap gap-1.5">
+            {tags.map((tag) => <span key={tag} className={chip.neutral}>{tag}</span>)}
+            {posted && <span className={chip.neutral}>{posted}</span>}
           </div>
         )}
-        {posted && <p className="text-xs text-gray-600">{posted}</p>}
-        {job.apply_url && /^https?:\/\//i.test(job.apply_url) && (
-          <a href={job.apply_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm underline">
-            Apply <ExternalLink size={14} aria-hidden />
+        <div className="flex flex-wrap items-start gap-2.5">
+          {applyUrl && (
+            <a href={applyUrl} target="_blank" rel="noreferrer" className={button.primary}>
+              Apply <ExternalLink size={16} aria-hidden />
+            </a>
+          )}
+          <SaveButton job={job} />
+        </div>
+      </article>
+    )
+  }
+
+  return (
+    <article className="flex flex-col gap-3.5 rounded-[22px] border border-line bg-white p-5">
+      <CompanyMark name={job.company_name} />
+      <div className="space-y-1">
+        <h2 className="text-[17px] font-bold">
+          <Link to={`/jobs/${job.id}`} className="hover:underline">{job.title}</Link>
+        </h2>
+        <p className="text-sm text-muted">{company}</p>
+      </div>
+      <div className="flex flex-col gap-1.5 rounded-[14px] bg-gray-50 px-3.5 py-2.5 text-[13px] font-bold text-ink-2">
+        {location && <span className="flex items-center gap-2"><MapPin size={16} aria-hidden />{location}</span>}
+        <span className="flex items-center gap-2"><CalendarDays size={16} aria-hidden />{posted ?? 'Posting date not listed'}</span>
+      </div>
+      {tags.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {tags.map((tag) => <span key={tag} className={chip.neutral}>{tag}</span>)}
+        </div>
+      )}
+      <div className="mt-auto flex flex-wrap items-start gap-2 pt-1">
+        <Link to={`/jobs/${job.id}`} className={`${button.primary} flex-1`}>View listing</Link>
+        {applyUrl && (
+          <a href={applyUrl} target="_blank" rel="noreferrer" aria-label={`Apply to ${job.title}`} title="Apply" className={`${button.icon} size-11`}>
+            <ExternalLink size={18} aria-hidden />
           </a>
         )}
+        <SaveButton job={job} compact />
       </div>
-      <SaveButton job={job} />
     </article>
   )
 }

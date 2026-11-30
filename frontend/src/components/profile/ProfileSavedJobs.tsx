@@ -6,6 +6,7 @@ import type { JobOut } from "../../types/api";
 import { SectionRowsSkeleton } from "../Skeleton";
 import { ErrorMessage } from "../StatusMessage";
 import SectionCard from "../SectionCard";
+import CompanyMark from "../CompanyMark";
 
 const PREVIEW_COUNT = 5;
 
@@ -23,7 +24,7 @@ export default function ProfileSavedJobs() {
   }
 
   return (
-    <SectionCard id="saved-jobs" icon={Bookmark} title="Saved jobs">
+    <SectionCard id="saved-jobs" icon={Bookmark} title="Saved jobs" tone="peach">
       {loading && <SectionRowsSkeleton label="Loading saved jobs…" />}
       {error && <ErrorMessage message={error} onRetry={retry} />}
       {failure && (
@@ -32,16 +33,16 @@ export default function ProfileSavedJobs() {
         </p>
       )}
       {jobs?.length === 0 && (
-        <p className="text-sm text-gray-600">
+        <p className="text-sm text-muted">
           No saved jobs yet.{" "}
-          <Link to="/jobs" className="underline">
+          <Link to="/jobs" className="font-bold text-navy underline">
             Browse jobs
           </Link>
         </p>
       )}
       {jobs && jobs.length > 0 && (
         <>
-          <ul className="divide-y divide-gray-100">
+          <ul className="divide-y divide-line-soft">
             {jobs.slice(0, PREVIEW_COUNT).map((job) => {
               const remote =
                 job.is_remote &&
@@ -52,17 +53,18 @@ export default function ProfileSavedJobs() {
                 .join(" · ");
               const busy = pending.has(job.id);
               return (
-                <li key={job.id} className="flex items-start gap-3 py-2.5">
+                <li key={job.id} className="flex items-center gap-3 py-3">
+                  <CompanyMark name={job.company_name} size="sm" />
                   <div className="min-w-0 flex-1">
                     <Link
                       to={`/jobs/${job.id}`}
-                      className="block truncate text-sm font-medium hover:underline"
+                      className="block truncate text-sm font-bold hover:underline"
                       title={job.title}
                     >
                       {job.title}
                     </Link>
                     {meta && (
-                      <p className="truncate text-xs text-gray-500">{meta}</p>
+                      <p className="truncate text-xs text-muted">{meta}</p>
                     )}
                   </div>
                   <button
@@ -71,7 +73,7 @@ export default function ProfileSavedJobs() {
                     disabled={busy}
                     aria-label={`Remove ${job.title} from saved jobs`}
                     title="Remove from saved"
-                    className="shrink-0 rounded-md p-1.5 text-gray-500 hover:bg-gray-100 hover:text-red-700 disabled:opacity-60"
+                    className="flex size-10 shrink-0 items-center justify-center rounded-full border-[1.5px] border-line text-muted hover:bg-red-50 hover:text-red-700 disabled:opacity-60"
                   >
                     {busy ? (
                       <LoaderCircle
@@ -89,7 +91,7 @@ export default function ProfileSavedJobs() {
           </ul>
           <Link
             to="/saved"
-            className="mt-3 inline-block text-sm font-medium underline"
+            className="mt-4 inline-block text-sm font-bold underline"
           >
             {jobs.length > PREVIEW_COUNT
               ? `View all ${jobs.length} saved jobs`

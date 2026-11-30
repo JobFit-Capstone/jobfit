@@ -1,14 +1,13 @@
-import { ScanText } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import Page from '../components/PageHeader'
 import { AnalyzeFormSkeleton } from '../components/Skeleton'
+import { button, field, fieldLabel, textarea } from '../components/ui'
 import { ErrorMessage, SLOW_SERVER_MESSAGE } from '../components/StatusMessage'
 import { useApi } from '../hooks/useApi'
 import { useSlowRequest } from '../hooks/useSlowRequest'
 import { activeResume, analyzeDescription, getResumes, matchJob } from '../services/api'
 import { errorMessage } from '../utils/validation'
-
-const fieldClass = 'block w-full rounded-md border border-gray-300 bg-white px-3 py-2'
 
 export default function AnalyzePage() {
   const [params] = useSearchParams()
@@ -46,20 +45,23 @@ export default function AnalyzePage() {
   }
 
   return (
-    <div className="space-y-4">
-      <h1 className="flex items-center gap-2 text-2xl font-semibold"><ScanText aria-hidden /> Analyze a job</h1>
+    <Page
+      eyebrow="Match check"
+      title="Analyze a job"
+      description="Compare a resume with a saved posting or a pasted job description."
+    >
       {error && <ErrorMessage message={error} onRetry={retry} />}
       {!data && !error && <AnalyzeFormSkeleton label="Loading resumes…" />}
-      {data?.items.length === 0 && <p><Link to="/upload" className="underline">Upload a resume</Link> to start an analysis.</p>}
+      {data?.items.length === 0 && <p className="text-muted"><Link to="/upload" className="font-bold text-navy underline">Upload a resume</Link> to start an analysis.</p>}
       {!!data?.items.length && (
-        <form onSubmit={submit} className="max-w-2xl space-y-4 rounded-xl border border-gray-200 bg-white p-5">
-          <fieldset disabled={pending} className="space-y-4">
-            <label className="block space-y-1">
-              <span>Resume</span>
+        <form onSubmit={submit} className="max-w-2xl space-y-5 rounded-3xl border border-line bg-white p-6 sm:p-7">
+          <fieldset disabled={pending} className="space-y-5">
+            <label className="block space-y-1.5">
+              <span className={fieldLabel}>Resume</span>
               <select
                 key={requestedResume}
                 name="resume"
-                className={fieldClass}
+                className={field}
                 defaultValue={data.items.find((resume) => resume.resume_id === requestedResume)?.resume_id ?? activeId}
               >
                 {data.items.map((resume) => (
@@ -71,27 +73,27 @@ export default function AnalyzePage() {
               </select>
             </label>
             {jobId ? (
-              <p>Compare with the <Link to={`/jobs/${jobId}`} className="underline">selected posting</Link>, or <Link to="/analyze" className="underline">paste a description</Link>.</p>
+              <p className="rounded-2xl bg-gray-50 px-4 py-3 text-sm text-ink-2">Compare with the <Link to={`/jobs/${jobId}`} className="font-bold text-navy underline">selected posting</Link>, or <Link to="/analyze" className="font-bold text-navy underline">paste a description</Link>.</p>
             ) : (
               <>
-                <label className="block space-y-1">
-                  <span>Job title</span>
-                  <input name="title" required maxLength={120} className={fieldClass} />
+                <label className="block space-y-1.5">
+                  <span className={fieldLabel}>Job title</span>
+                  <input name="title" required maxLength={120} className={field} />
                 </label>
-                <label className="block space-y-1">
-                  <span>Job description (100–20,000 characters)</span>
-                  <textarea name="description" required minLength={100} maxLength={20_000} rows={8} className={fieldClass} />
+                <label className="block space-y-1.5">
+                  <span className={fieldLabel}>Job description (100–20,000 characters)</span>
+                  <textarea name="description" required minLength={100} maxLength={20_000} rows={8} className={textarea} />
                 </label>
               </>
             )}
-            <button className="rounded-md bg-gray-900 px-4 py-2 text-white disabled:opacity-60">
+            <button className={button.primary}>
               {pending ? 'Analyzing…' : 'Run analysis'}
             </button>
           </fieldset>
-          {slow && <p role="status">{SLOW_SERVER_MESSAGE}</p>}
+          {slow && <p role="status" className="text-sm text-amber-700">{SLOW_SERVER_MESSAGE}</p>}
           {failure && <ErrorMessage message={failure} />}
         </form>
       )}
-    </div>
+    </Page>
   )
 }

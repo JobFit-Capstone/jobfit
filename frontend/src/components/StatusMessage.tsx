@@ -7,13 +7,13 @@ interface ErrorMessageProps {
 
 export function ErrorMessage({ message, onRetry }: ErrorMessageProps) {
   return (
-    <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
+    <div role="alert" className="rounded-[20px] border border-red-200 bg-red-50 px-5 py-4 text-red-800">
       <p>{message}</p>
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="mt-3 rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-red-100"
+          className="mt-3 inline-flex min-h-10 items-center rounded-full border-[1.5px] border-red-300 bg-white px-4 text-sm font-bold hover:bg-red-100"
         >
           Try again
         </button>

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { container } from './PageHeader'
 import { SLOW_SERVER_MESSAGE } from './StatusMessage'
 
 // Loading placeholders shaped like the content they stand in for, so the page
@@ -42,7 +43,7 @@ function Field({ tall = false, className = '' }: { tall?: boolean; className?: s
   return (
     <div className={`space-y-1.5 ${className}`}>
       <Bone className="h-4 w-24" />
-      <Bone className={`w-full ${tall ? 'h-40' : 'h-9'}`} />
+      <Bone className={`w-full rounded-xl ${tall ? 'h-40' : 'h-[46px]'}`} />
     </div>
   )
 }
@@ -50,7 +51,7 @@ function Field({ tall = false, className = '' }: { tall?: boolean; className?: s
 // Matches the bordered cards on the history and documents pages.
 function CardRows({ count, actions = false }: { count: number; actions?: boolean }) {
   return rows(count).map((index) => (
-    <div key={index} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-4">
+    <div key={index} className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-line bg-white p-5">
       <div className="min-w-0 flex-1 space-y-2">
         <Bone className={`h-5 ${pick(TITLE_WIDTHS, index)}`} />
         <Bone className="h-4 w-40" />
@@ -68,7 +69,7 @@ function CardRows({ count, actions = false }: { count: number; actions?: boolean
 
 function JobCardShape() {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-gray-200 bg-white p-5">
+    <div className="flex flex-wrap items-start justify-between gap-4 rounded-3xl border border-line bg-white p-6">
       <div className="min-w-0 flex-1 space-y-2.5">
         <Bone className="h-6 w-2/3" />
         <Bone className="h-4 w-1/3" />
@@ -106,11 +107,11 @@ function JobDetailShape() {
   return (
     <>
       <JobCardShape />
-      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="space-y-3 rounded-3xl border border-line bg-white p-6">
         <Bone className="h-6 w-40" />
         <SkillChips />
       </div>
-      <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="space-y-5 rounded-3xl border border-line bg-white p-6">
         <Bone className="h-6 w-36" />
         <Bone className="h-9 w-48 rounded-lg" />
         {rows(2).map((group) => (
@@ -145,16 +146,16 @@ function PageShape({ width = 'max-w-xl' }: { width?: string }) {
 // A full screen with the app header, for before the layout has rendered.
 export function AppSkeleton({ label }: SkeletonProps) {
   return (
-    <SkeletonStatus label={label} className="min-h-screen bg-gray-50">
+    <SkeletonStatus label={label} className="min-h-screen bg-surface">
       <div className="border-b border-gray-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center gap-6 px-4 py-3">
-          <Bone className="h-7 w-20" />
-          <div className="flex flex-1 gap-4">{rows(5).map((index) => <Bone key={index} className="h-4 w-14" />)}</div>
-          <Bone className="size-8 rounded-full" />
+        <div className={`${container} flex items-center gap-7 py-3`}>
+          <Bone className="h-10 w-32 rounded-xl" />
+          <div className="flex flex-1 gap-2">{rows(5).map((index) => <Bone key={index} className="h-9 w-24 rounded-full" />)}</div>
+          <Bone className="size-11 rounded-full" />
         </div>
       </div>
-      <div className="mx-auto max-w-5xl space-y-4 px-4 py-8">
-        <Bone className="h-8 w-48" />
+      <div className={`${container} space-y-4 py-10`}>
+        <Bone className="h-12 w-72" />
         <CardRows count={3} />
       </div>
     </SkeletonStatus>
@@ -163,12 +164,28 @@ export function AppSkeleton({ label }: SkeletonProps) {
 
 export function AuthPageSkeleton({ label }: SkeletonProps) {
   return (
-    <SkeletonStatus label={label} className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
-      <div className="w-full max-w-sm space-y-4 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-        <Bone className="h-6 w-32" />
-        <Field />
-        <Field />
-        <Bone className="h-10 w-full" />
+    <SkeletonStatus label={label} className="min-h-screen bg-surface">
+      <div className="border-b border-line bg-white">
+        <div className={`${container} flex items-center justify-between py-3`}>
+          <Bone className="h-10 w-32 rounded-xl" />
+          <Bone className="h-11 w-40 rounded-full" />
+        </div>
+      </div>
+      <div className="border-b border-line bg-white">
+        <div className={`${container} flex flex-wrap items-center gap-x-16 gap-y-10 pt-10 pb-14 sm:pt-16 sm:pb-20`}>
+          <div className="min-w-0 flex-[1_1_460px] space-y-5">
+            <Bone className="h-9 w-64 rounded-full" />
+            <Bone className="h-14 w-full max-w-xl" />
+            <Bone className="h-14 w-3/4 max-w-md" />
+            <Bone className="h-5 w-full max-w-lg" />
+          </div>
+          <div className="w-full flex-[0_1_440px] space-y-4 rounded-3xl border border-line bg-white p-8 max-lg:order-first">
+            <Bone className="h-8 w-40" />
+            <Field />
+            <Field />
+            <Bone className="h-12 w-full rounded-full" />
+          </div>
+        </div>
       </div>
     </SkeletonStatus>
   )
@@ -203,10 +220,10 @@ export function JobCardListSkeleton({ label, slow }: SkeletonProps) {
 export function JobBrowserSkeleton({ label, slow }: SkeletonProps) {
   return (
     <SkeletonStatus label={label} slow={slow} className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <div className="space-y-2">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="space-y-3">
           {rows(6).map((index) => (
-            <div key={index} className="space-y-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
+            <div key={index} className="space-y-2 rounded-[20px] border-2 border-white bg-white px-5 py-4.5">
               <Bone className={`h-5 ${pick(TITLE_WIDTHS, index)}`} />
               <Bone className="h-4 w-1/3" />
               <Bone className="h-3 w-1/4" />
@@ -245,7 +262,7 @@ export function AnalysisSkeleton({ label }: SkeletonProps) {
         <Bone className="h-8 w-2/3" />
         <Bone className="h-4 w-1/3" />
       </div>
-      <div className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-5">
+      <div className="space-y-3 rounded-[22px] bg-mist p-6">
         <div className="flex flex-wrap gap-5">
           <Bone className="h-7 w-40" />
           <Bone className="h-7 w-24" />
@@ -253,7 +270,7 @@ export function AnalysisSkeleton({ label }: SkeletonProps) {
         <Bone className="h-4 w-2/3" />
       </div>
       {[3, 4].map((lines, card) => (
-        <div key={card} className="space-y-3 rounded-xl border border-gray-200 bg-white p-5">
+        <div key={card} className="space-y-3 rounded-3xl border border-line bg-white p-6">
           <Bone className="h-6 w-44" />
           {rows(lines).map((line) => <Bone key={line} className={`h-4 ${pick(LINE_WIDTHS, line + card)}`} />)}
         </div>
@@ -298,11 +315,11 @@ export function ProfileFormSkeleton({ label }: SkeletonProps) {
 
 export function AnalyzeFormSkeleton({ label }: SkeletonProps) {
   return (
-    <SkeletonStatus label={label} className="max-w-2xl space-y-4 rounded-xl border border-gray-200 bg-white p-5">
+    <SkeletonStatus label={label} className="max-w-2xl space-y-5 rounded-3xl border border-line bg-white p-7">
       <Field />
       <Field />
       <Field tall />
-      <Bone className="h-10 w-32" />
+      <Bone className="h-11 w-32 rounded-full" />
     </SkeletonStatus>
   )
 }
@@ -318,40 +335,45 @@ export function PdfSkeleton({ label, className = '' }: SkeletonProps & { classNa
 // The editor's toolbar, document, and chat column.
 export function EditorSkeleton({ label, slow }: SkeletonProps) {
   return (
-    <SkeletonStatus
-      label={label}
-      className="grid grid-cols-1 lg:h-full lg:grid-cols-[minmax(0,1fr)_460px] lg:grid-rows-[auto_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_520px]"
-    >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-gray-200 bg-white px-4 py-2.5">
-        <Bone className="h-4 w-24" />
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <Bone className="h-6 w-56" />
-          <Bone className="h-3 w-40" />
-        </div>
-        {slow && <p className="text-sm text-amber-700">{SLOW_SERVER_MESSAGE}</p>}
-        <div className="flex gap-2">
-          <Bone className="h-8 w-36" />
-          <Bone className="h-8 w-28" />
-          <Bone className="h-8 w-24" />
-          <Bone className="h-8 w-28" />
+    <SkeletonStatus label={label} className="flex flex-col lg:h-full">
+      <div className="shrink-0 border-b border-line bg-white">
+        <div className={`${container} space-y-4 pt-10 pb-9 sm:pt-14 sm:pb-12`}>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="min-w-0 space-y-2.5">
+              <Bone className="h-4 w-36" />
+              <Bone className="h-10 w-72 sm:h-14 sm:w-[28rem]" />
+              <Bone className="h-4 w-56" />
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Bone className="h-11 w-36 rounded-full" />
+              <Bone className="h-11 w-32 rounded-full" />
+              <Bone className="h-11 w-36 rounded-full" />
+            </div>
+          </div>
+          {slow && <p className="text-sm text-amber-700">{SLOW_SERVER_MESSAGE}</p>}
         </div>
       </div>
-      <div className="h-[75vh] overflow-hidden bg-gray-100 p-6 lg:col-start-1 lg:row-start-2 lg:h-auto">
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_460px] xl:grid-cols-[minmax(0,1fr)_520px]">
+      <div className="h-[75vh] overflow-hidden bg-gray-100 p-6 lg:h-auto">
         <PageShape width="max-w-2xl" />
       </div>
-      <div className="hidden border-l border-gray-200 bg-white lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col">
-        <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3">
-          <Bone className="h-5 w-24" />
-          <Bone className="size-6" />
+      <div className="hidden border-l border-line bg-white lg:flex lg:flex-col">
+        <div className="flex items-center justify-between border-b border-line px-5 py-4">
+          <div className="flex items-center gap-3.5">
+            <Bone className="size-11 rounded-xl" />
+            <Bone className="h-6 w-28" />
+          </div>
+          <Bone className="size-10 rounded-full" />
         </div>
         <div className="flex-1 space-y-4 p-4">
           <Bone className="h-16 w-4/5 rounded-2xl" />
           <Bone className="ml-auto h-10 w-3/5 rounded-2xl" />
           <Bone className="h-24 w-4/5 rounded-2xl" />
         </div>
-        <div className="border-t border-gray-200 p-4">
+        <div className="border-t border-line p-4">
           <Bone className="h-20 w-full rounded-xl" />
         </div>
+      </div>
       </div>
     </SkeletonStatus>
   )

@@ -61,7 +61,7 @@ function BlockText({
 }
 
 const buttonClass =
-  "inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2 py-1 text-xs font-medium hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex items-center gap-1 rounded-full border-[1.5px] border-line-strong bg-white px-2.5 py-1 text-xs font-bold text-navy hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50";
 
 // Block text is one line; pasted line breaks become spaces.
 const oneLine = (value: string) => value.replace(/\s*\n\s*/g, " ");
@@ -111,7 +111,7 @@ function BlockEditor({
               save();
             }
           }}
-          className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm leading-snug outline-none focus:border-gray-500 disabled:bg-gray-50"
+          className="w-full rounded-xl border-[1.5px] border-line px-2.5 py-1.5 text-sm leading-snug outline-none focus:border-navy disabled:bg-gray-50"
         />
       </label>
       {hasMeta && (
@@ -123,7 +123,7 @@ function BlockEditor({
             disabled={readOnly}
             maxLength={MAX_META}
             onChange={(event) => setMeta(event.target.value)}
-            className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm outline-none focus:border-gray-500 disabled:bg-gray-50"
+            className="w-full rounded-xl border-[1.5px] border-line px-2.5 py-1.5 text-sm outline-none focus:border-navy disabled:bg-gray-50"
           />
         </label>
       )}
@@ -237,7 +237,7 @@ export default function ChangePopover(props: Props) {
               return (
                 <li
                   key={index}
-                  className={`rounded-md border p-2 ${current ? "border-gray-900" : "border-gray-200"}`}
+                  className={`rounded-xl border p-2 ${current ? "border-navy" : "border-line"}`}
                 >
                   <div className="mb-1 flex items-center justify-between gap-2">
                     <span className="truncate text-xs font-medium text-gray-500">
@@ -324,7 +324,7 @@ export default function ChangePopover(props: Props) {
       role="dialog"
       aria-label={title}
       tabIndex={-1}
-      className="absolute z-20 rounded-lg border border-gray-200 bg-white p-3 shadow-lg outline-none"
+      className="absolute z-20 rounded-2xl border border-line bg-white p-3.5 shadow-[0_16px_40px_rgba(0,36,78,0.16)] outline-none"
       style={{ top: position.top, left: position.left, width: position.width }}
     >
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -335,7 +335,7 @@ export default function ChangePopover(props: Props) {
           type="button"
           aria-label="Close"
           onClick={onClose}
-          className="rounded p-1 text-gray-500 hover:bg-gray-100"
+          className="rounded-full p-1 text-muted hover:bg-gray-100"
         >
           <X size={14} aria-hidden />
         </button>

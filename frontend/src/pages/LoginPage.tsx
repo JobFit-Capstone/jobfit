@@ -73,10 +73,11 @@ export default function LoginPage() {
   return (
     <AuthCard
       title="Log in"
+      switchLink={{ prompt: "New to JobFit?", to: "/signup", label: "Create an account" }}
       footer={
         <>
           Don't have an account?{" "}
-          <Link to="/signup" className="font-medium text-gray-900 underline">
+          <Link to="/signup" className="font-bold text-navy underline">
             Sign up
           </Link>
         </>
@@ -107,7 +108,7 @@ export default function LoginPage() {
         {formError && (
           <p
             role="alert"
-            className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
+            className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
           >
             {formError}
           </p>
@@ -116,7 +117,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={pending || googlePending}
-          className="w-full rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-navy px-5 text-[15px] font-bold text-white hover:bg-navy-deep disabled:cursor-not-allowed disabled:opacity-60"
         >
           {pending ? "Logging in…" : "Log in"}
         </button>

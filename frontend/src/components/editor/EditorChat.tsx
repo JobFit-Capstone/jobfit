@@ -94,7 +94,7 @@ function Message({
     return (
       <div
         role={message.tone === "error" ? "alert" : "status"}
-        className={`flex items-start gap-2 rounded-lg px-3 py-2 text-sm ${message.tone === "error" ? "bg-red-50 text-red-800" : "bg-emerald-50 text-emerald-800"}`}
+        className={`flex items-start gap-2 rounded-xl px-3 py-2 text-sm ${message.tone === "error" ? "bg-red-50 text-red-800" : "bg-mint text-mint-ink"}`}
       >
         <Icon size={16} className="mt-0.5 shrink-0" aria-hidden />
         <p>
@@ -115,7 +115,7 @@ function Message({
   if (message.role === "user") {
     return (
       <div className="ml-8 space-y-1">
-        <p className="whitespace-pre-wrap rounded-2xl rounded-br-sm bg-gray-900 px-3 py-2 text-sm text-white">
+        <p className="whitespace-pre-wrap rounded-[18px] rounded-br-sm bg-navy px-3.5 py-2.5 text-sm text-white">
           {message.content}
         </p>
         {message.jobs && message.jobs.length > 0 && (
@@ -133,7 +133,7 @@ function Message({
   return (
     <div className="mr-4 space-y-2">
       {showBubble && (
-        <div className="rounded-2xl rounded-bl-sm border border-gray-200 bg-white px-3 py-2 text-sm">
+        <div className="rounded-[18px] rounded-bl-sm border border-line bg-white px-3.5 py-2.5 text-sm">
           {message.content ? (
             <p className="whitespace-pre-wrap">{message.content}</p>
           ) : (
@@ -212,9 +212,9 @@ function QuestionCard({
         event.preventDefault();
         if (answerable && hasAnswer) onAnswer(draft);
       }}
-      className="space-y-3 rounded-lg border border-indigo-200 bg-indigo-50/60 px-3 py-2.5 text-sm"
+      className="space-y-3 rounded-2xl border border-orange-soft bg-peach/60 px-3.5 py-3 text-sm"
     >
-      <p className="flex items-center gap-1.5 text-xs font-medium text-indigo-900">
+      <p className="flex items-center gap-1.5 text-xs font-bold text-peach-ink">
         <MessageCircleQuestionMark size={14} aria-hidden />
         {sent ? "Your answers" : answerable ? "A few details would help" : "Questions you didn't answer"}
       </p>
@@ -258,7 +258,7 @@ function QuestionCard({
                   placeholder={item.options.length ? "Or type your own answer" : "Type your answer"}
                   maxLength={500}
                   maxHeight={120}
-                  className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm leading-snug outline-none focus:border-gray-500"
+                  className="w-full rounded-xl border-[1.5px] border-line bg-white px-2.5 py-1.5 text-sm leading-snug outline-none focus:border-navy"
                 />
               )}
             </>
@@ -271,7 +271,7 @@ function QuestionCard({
           <button
             type="submit"
             disabled={!hasAnswer}
-            className="inline-flex items-center gap-1.5 rounded-md bg-gray-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-gray-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3.5 py-1.5 text-xs font-bold text-white hover:bg-navy-deep disabled:opacity-50"
           >
             <Send size={12} aria-hidden /> Send answers
           </button>
@@ -296,7 +296,7 @@ function EditList({
 }) {
   const [expanded, setExpanded] = useState(true);
   return (
-    <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs">
+    <div className="rounded-xl border border-line bg-white px-3 py-2 text-xs">
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
@@ -316,7 +316,7 @@ function EditList({
           <button
             type="button"
             onClick={onUndo}
-            className="inline-flex items-center gap-1 rounded-md border border-gray-300 px-2 py-0.5 font-medium hover:bg-gray-100"
+            className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-line-strong px-2.5 py-0.5 font-bold hover:bg-gray-50"
           >
             <Undo2 size={12} aria-hidden /> Undo
           </button>
@@ -535,7 +535,7 @@ export default function EditorChat(props: Props) {
         )}
       </div>
 
-      <div className="border-t border-gray-200 bg-white p-3">
+      <div className="border-t border-line bg-white p-3">
         {showSuggestions && (
           <div className="mb-2 flex flex-wrap gap-1.5">
             {[targetJobs.length === 1 ? TAILOR_TO_TARGET : TAILOR_TO_SAVED, ...SUGGESTIONS].map((suggestion) => (
@@ -557,7 +557,7 @@ export default function EditorChat(props: Props) {
             {targetJobs.map((job) => (
               <span
                 key={job.id}
-                className="inline-flex items-center gap-1 rounded-full bg-indigo-50 py-0.5 pl-2 pr-1 text-indigo-800"
+                className="inline-flex items-center gap-1 rounded-full bg-mist py-0.5 pl-2.5 pr-1 font-bold text-mist-ink"
               >
                 <Briefcase size={12} aria-hidden /> {jobLabel(job)}
                 <button
@@ -576,7 +576,7 @@ export default function EditorChat(props: Props) {
 
         <div className="relative">
           {mention && (
-            <div className="absolute bottom-full left-0 z-10 mb-2 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg">
+            <div className="absolute bottom-full left-0 z-10 mb-2 w-full overflow-hidden rounded-2xl border border-line bg-white shadow-[0_16px_40px_rgba(0,36,78,0.14)]">
               <p className="border-b border-gray-100 px-3 py-1.5 text-xs font-medium text-gray-500">
                 Saved jobs
               </p>
@@ -633,7 +633,7 @@ export default function EditorChat(props: Props) {
           <label htmlFor="editor-message" className="sr-only">
             Message the AI editor
           </label>
-          <div className="flex items-end gap-2 rounded-xl border border-gray-300 bg-white p-2 focus-within:border-gray-500">
+          <div className="flex items-end gap-2 rounded-2xl border-[1.5px] border-line bg-white p-2 focus-within:border-navy focus-within:ring-2 focus-within:ring-navy/15">
             <textarea
               id="editor-message"
               ref={inputRef}
@@ -668,7 +668,7 @@ export default function EditorChat(props: Props) {
                 type="button"
                 onClick={props.onStop}
                 aria-label="Stop"
-                className="rounded-lg bg-gray-900 p-2 text-white hover:bg-gray-700"
+                className="rounded-full bg-navy p-2.5 text-white hover:bg-navy-deep"
               >
                 <Square size={16} aria-hidden />
               </button>
@@ -678,7 +678,7 @@ export default function EditorChat(props: Props) {
                 onClick={submit}
                 disabled={!text.trim() || saving}
                 aria-label="Send"
-                className="rounded-lg bg-gray-900 p-2 text-white hover:bg-gray-700 disabled:opacity-40"
+                className="rounded-full bg-navy p-2.5 text-white hover:bg-navy-deep disabled:opacity-40"
               >
                 <Send size={16} aria-hidden />
               </button>

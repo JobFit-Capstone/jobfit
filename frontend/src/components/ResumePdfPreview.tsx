@@ -28,16 +28,16 @@ export default function ResumePdfPreview({ userId, resumeId, filename }: {
   }, [userId, resumeId])
 
   if (failed) return (
-    <p role="alert" className="text-sm text-gray-700">
+    <p role="alert" className="rounded-2xl bg-peach px-4 py-3 text-sm text-peach-deep">
       Couldn’t open the original PDF. If this resume was uploaded before PDF storage was enabled, upload it again.
     </p>
   )
-  if (!url) return <PdfSkeleton label="Loading PDF preview…" className="h-[70vh] rounded-md border border-gray-200" />
+  if (!url) return <PdfSkeleton label="Loading PDF preview…" className="h-[70vh] rounded-2xl border border-line" />
 
   return (
     <div className="space-y-2">
-      <iframe title={`PDF preview of ${filename}`} src={url} className="h-[70vh] w-full rounded-md border border-gray-200" />
-      <a href={url} download={filename} className="text-sm underline">Download original PDF</a>
+      <iframe title={`PDF preview of ${filename}`} src={url} className="h-[70vh] w-full rounded-2xl border border-line" />
+      <a href={url} download={filename} className="inline-flex min-h-10 items-center text-sm font-bold underline">Download original PDF</a>
     </div>
   )
 }

@@ -11,6 +11,7 @@ from auth.dependencies import get_current_profile_id
 from libraries.resumes.document_render import render_pdf
 from repositories.resume_repository import function_scoped_resume_repository
 from repositories.target_job_repository import target_job_repository
+from repositories.ai_usage_repository import ai_usage_repository
 from routers.resume_editor_router import router
 from services.resume_edit_agent import resume_edit_agent
 
@@ -52,17 +53,29 @@ class FakeAgent:
         yield {"type": "done", "document": document.model_dump(), "reply": "Done ✓"}
 
 
+class FakeUsageRepository:
+    def __init__(self):
+        self.calls = []
+        self.allowed = True
+
+    def reserve_chat(self, user_id, limit):
+        self.calls.append((user_id, limit))
+        return self.allowed
+
+
 @pytest.fixture
 def setup(sample_text):
     agent = FakeAgent()
     jobs = FakeJobRepository()
+    usage = FakeUsageRepository()
     app = FastAPI()
     app.include_router(router)
     app.dependency_overrides[get_current_profile_id] = lambda: PROFILE_ID
     app.dependency_overrides[function_scoped_resume_repository] = lambda: FakeResumeRepository(sample_text)
     app.dependency_overrides[target_job_repository] = lambda: jobs
     app.dependency_overrides[resume_edit_agent] = lambda: agent
-    return SimpleNamespace(app=app, client=TestClient(app), agent=agent, jobs=jobs)
+    app.dependency_overrides[ai_usage_repository] = lambda: usage
+    return SimpleNamespace(app=app, client=TestClient(app), agent=agent, jobs=jobs, usage=usage)
 
 
 def url(path: str = "", resume_id=RESUME_ID) -> str:
@@ -119,6 +132,71 @@ def test_other_account_cannot_open_render_or_edit_known_resume(setup, sample_doc
     assert response.json()["detail"] == "Resume not found"
     assert setup.agent.calls == []
     assert setup.jobs.calls == []
+    assert setup.usage.calls == []
+
+
+def test_exhausted_chat_quota_returns_429_before_streaming(setup, sample_document):
+    setup.usage.allowed = False
+    response = setup.client.post(url("/chat"), json=chat_body(sample_document))
+    assert response.status_code == 429
+    assert "Daily AI chat limit" in response.json()["detail"]
+    assert not setup.agent.calls
+    assert setup.usage.calls[0][0] == PROFILE_ID
+    # An admission failure must not leave the account locked.
+    setup.usage.allowed = True
+    assert setup.client.post(url("/chat"), json=chat_body(sample_document)).status_code == 200
+
+
+def test_in_flight_chat_is_rejected_before_quota(setup, sample_document):
+    from services.ai_limits import acquire_chat_slot, release_chat_slot
+    acquire_chat_slot(PROFILE_ID)
+    try:
+        response = setup.client.post(url("/chat"), json=chat_body(sample_document))
+        assert response.status_code == 429
+        assert "already running" in response.json()["detail"]
+        assert not setup.usage.calls and not setup.agent.calls
+    finally:
+        release_chat_slot(PROFILE_ID)
+
+
+def test_third_chat_is_rejected_at_limit_two(setup, sample_document, monkeypatch):
+    from config.settings import settings
+    monkeypatch.setattr(settings, "ai_daily_chat_limit", 2)
+    def reserve(user_id, limit):
+        setup.usage.calls.append((user_id, limit))
+        return len(setup.usage.calls) <= limit
+    monkeypatch.setattr(setup.usage, "reserve_chat", reserve)
+    statuses = [setup.client.post(url("/chat"), json=chat_body(sample_document)).status_code for _ in range(3)]
+    assert statuses == [200, 200, 429]
+    assert len(setup.agent.calls) == 2
+
+
+def test_daily_chat_limit_comes_from_settings(setup, sample_document, monkeypatch):
+    from config.settings import settings
+    monkeypatch.setattr(settings, "ai_daily_chat_limit", 2)
+    response = setup.client.post(url("/chat"), json=chat_body(sample_document))
+    assert response.status_code == 200
+    assert setup.usage.calls == [(PROFILE_ID, 2)]
+
+
+def test_anonymous_chat_does_not_reserve_quota_or_call_agent(setup, sample_document):
+    del setup.app.dependency_overrides[get_current_profile_id]
+    response = setup.client.post(url("/chat"), json=chat_body(sample_document))
+    assert response.status_code == 401
+    assert not setup.usage.calls and not setup.agent.calls
+
+
+def test_quota_database_failure_fails_closed(setup, sample_document, monkeypatch):
+    from sqlalchemy.exc import SQLAlchemyError
+    from main import database_error_handler
+    setup.app.add_exception_handler(SQLAlchemyError, database_error_handler)
+    def fail(*args):
+        raise SQLAlchemyError("private database details")
+    monkeypatch.setattr(setup.usage, "reserve_chat", fail)
+    response = setup.client.post(url("/chat"), json=chat_body(sample_document))
+    assert response.status_code == 500
+    assert "private database details" not in response.text
+    assert not setup.agent.calls
 
 
 def test_requests_require_authentication(setup):

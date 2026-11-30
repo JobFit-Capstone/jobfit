@@ -63,6 +63,7 @@ app.include_router(profile_router)
 # Tables and columns used by resume uploads, job search, and embeddings.
 # Each SELECT checks the schema without loading any user data.
 REQUIRED_SCHEMA = {
+    "ai_usage": "user_id, usage_day, chat_count",
     "profiles": (
         "id, full_name, email, first_name, last_name, phone, location, "
         "linkedin_url, portfolio_url, active_resume_id, created_at, updated_at"

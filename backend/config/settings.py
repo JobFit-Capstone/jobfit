@@ -24,7 +24,14 @@ class Settings(BaseSettings):
 
     # The AI resume editor is disabled when no key is set.
     anthropic_api_key: SecretStr | None = None
-    anthropic_model: str = "claude-opus-5-5"
+    anthropic_model: str = "claude-sonnet-5-5"
+
+    # Per-user daily chat actions and per-action model budgets.
+    ai_daily_chat_limit: int = Field(default=10, ge=1, le=200)
+    ai_max_rounds: int = Field(default=6, ge=1, le=12)
+    ai_max_tokens: int = Field(default=16000, ge=1000, le=64000)
+    ai_max_total_output_tokens: int = Field(default=30000, ge=1000, le=200000)
+    ai_max_total_input_tokens: int = Field(default=200000, ge=10000, le=2000000)
 
     @field_validator("database_url")
     @classmethod

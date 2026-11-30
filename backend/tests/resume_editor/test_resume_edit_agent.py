@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import anthropic
 import httpx
+import pytest
 
 from dtos.resume_editor_dtos import ChatTurn, TargetJob
 from services.resume_edit_agent import MAX_ROUNDS, TOOLS, ResumeEditAgent, build_messages
@@ -31,7 +32,9 @@ def response(stop_reason: str, *parts):
         else:
             events += part
             content.append(SimpleNamespace(type="text"))
-    return events, SimpleNamespace(stop_reason=stop_reason, content=content)
+    return events, SimpleNamespace(stop_reason=stop_reason, content=content, usage=SimpleNamespace(
+        input_tokens=100, output_tokens=20, cache_read_input_tokens=0, cache_creation_input_tokens=0,
+    ))
 
 
 class FakeStream:
@@ -58,7 +61,13 @@ class FakeClient:
     def __init__(self, *scripted):
         self.scripted = list(scripted)
         self.requests = []
-        self.beta = SimpleNamespace(messages=SimpleNamespace(stream=self.stream))
+        self.count_requests = []
+        self.token_count = 100
+        self.beta = SimpleNamespace(messages=SimpleNamespace(stream=self.stream, count_tokens=self.count_tokens))
+
+    async def count_tokens(self, **kwargs):
+        self.count_requests.append({**kwargs, "messages": list(kwargs["messages"])})
+        return SimpleNamespace(input_tokens=self.token_count)
 
     def stream(self, **kwargs):
         # Copy the messages: the agent appends to the same list later.
@@ -169,6 +178,21 @@ def test_a_tool_call_cut_off_by_max_tokens_is_not_applied(sample_document):
     assert len(client.requests) == 1
 
 
+def test_total_output_cutoff_reports_budget_and_preserves_complete_edits(sample_document, monkeypatch):
+    monkeypatch.setattr("services.resume_edit_agent.MAX_TOTAL_OUTPUT_TOKENS", 20)
+    client = FakeClient(response(
+        "max_tokens",
+        tool("t1", "update_block", {"block_id": "b8", "text": "Complete edit.", "reason": "r"}),
+        tool("t2", "update_block", {"block_id": "b9", "text": "Truncated mid", "reason": "r"}),
+    ))
+    events = run(ResumeEditAgent(client, "test"), sample_document)
+    assert "output budget" in events[-2]["message"]
+    assert "Edits made so far are kept" in events[-2]["message"]
+    texts = {block["id"]: block["text"] for block in events[-1]["document"]["blocks"]}
+    assert texts["b8"] == "Complete edit."
+    assert texts["b9"] == sample_document.blocks[8].text
+
+
 def test_api_errors_end_the_turn_with_a_friendly_message(sample_document):
     request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
     error = anthropic.RateLimitError("rate limited", response=httpx.Response(429, request=request), body=None)
@@ -274,3 +298,99 @@ def test_system_prompt_lets_user_answers_count_as_facts():
 
     assert "what the user has told you in this conversation" in SYSTEM_PROMPT
     assert "call ask_user" in SYSTEM_PROMPT
+
+
+def test_input_budget_blocks_generation_before_first_paid_call(sample_document, monkeypatch):
+    monkeypatch.setattr("services.resume_edit_agent.MAX_TOTAL_INPUT_TOKENS", 99)
+    client = FakeClient()
+    events = run(ResumeEditAgent(client, "test"), sample_document)
+    assert client.requests == []
+    assert len(client.count_requests) == 1
+    assert "input budget" in events[0]["message"]
+    assert events[-1]["type"] == "done"
+
+
+def test_input_budget_is_cumulative_across_tool_rounds(sample_document, monkeypatch):
+    monkeypatch.setattr("services.resume_edit_agent.MAX_TOTAL_INPUT_TOKENS", 150)
+    client = FakeClient(response("tool_use", tool(
+        "t1", "update_block", {"block_id": "b1", "text": "Jane", "reason": "r"},
+    )))
+    events = run(ResumeEditAgent(client, "test"), sample_document)
+    assert len(client.requests) == 1 and len(client.count_requests) == 2
+    assert "input budget" in events[-2]["message"]
+    assert events[-1]["document"]["blocks"][0]["text"] == "Jane"
+
+
+def test_cached_input_tokens_count_toward_the_budget(sample_document, monkeypatch):
+    monkeypatch.setattr("services.resume_edit_agent.MAX_TOTAL_INPUT_TOKENS", 100)
+    first = response("tool_use", tool("t1", "save_resume", {}))
+    first[1].usage = SimpleNamespace(input_tokens=15, cache_read_input_tokens=60,
+                                     cache_creation_input_tokens=20, output_tokens=5)
+    client = FakeClient(first)
+    client.token_count = 10
+    events = run(ResumeEditAgent(client, "test"), sample_document)
+    assert len(client.requests) == 1
+    assert any("input budget" in e.get("message", "") for e in events)
+
+
+def test_output_allowance_shrinks_and_stops_before_a_third_call(sample_document, monkeypatch):
+    monkeypatch.setattr("services.resume_edit_agent.MAX_TOTAL_OUTPUT_TOKENS", 30)
+    first = response("tool_use", tool("t1", "update_block", {"block_id": "b1", "text": "Jane", "reason": "r"}))
+    second = response("tool_use", tool("t2", "update_block", {"block_id": "b1", "text": "Jane Doe", "reason": "r"}))
+    second[1].usage.output_tokens = 10
+    client = FakeClient(first, second)
+    events = run(ResumeEditAgent(client, "test"), sample_document)
+    assert [r["max_tokens"] for r in client.requests] == [30, 10]
+    assert "output budget" in events[-2]["message"]
+    assert events[-1]["document"]["blocks"][0]["text"] == "Jane Doe"
+
+
+def test_token_count_failure_does_not_start_generation(sample_document):
+    client = FakeClient()
+    async def fail(**kwargs):
+        raise anthropic.APIConnectionError(request=httpx.Request("POST", "https://example.test"))
+    client.beta.messages.count_tokens = fail
+    events = run(ResumeEditAgent(client, "test"), sample_document)
+    assert not client.requests
+    assert events[0]["type"] == "error" and events[-1]["type"] == "done"
+
+
+@pytest.mark.parametrize("budget", ["OUTPUT", "INPUT"])
+def test_budget_on_last_round_reports_budget_and_keeps_edit(sample_document, monkeypatch, budget):
+    monkeypatch.setattr("services.resume_edit_agent.MAX_ROUNDS", 1)
+    monkeypatch.setattr(f"services.resume_edit_agent.MAX_TOTAL_{budget}_TOKENS", 100)
+    first = response("tool_use", tool(
+        "t1", "update_block", {"block_id": "b1", "text": "Jane Updated", "reason": "r"},
+    ))
+    if budget == "OUTPUT":
+        first[1].usage.output_tokens = 100
+    client = FakeClient(first)
+    events = run(ResumeEditAgent(client, "test"), sample_document)
+    errors = [e["message"] for e in events if e["type"] == "error"]
+    assert len(errors) == 1 and f"{budget.lower()} budget" in errors[0]
+    assert "Edits made so far are kept" in errors[0]
+    assert events[-1]["document"]["blocks"][0]["text"] == "Jane Updated"
+    assert len(client.requests) == 1
+
+
+def test_usage_logging_omits_document_and_messages(sample_document, caplog):
+    caplog.set_level("INFO", logger="uvicorn.error.ai_usage")
+    client = FakeClient(response("end_turn", text("Done")))
+    run(ResumeEditAgent(client, "test"), sample_document, "PRIVATE USER REQUEST")
+    assert "input_tokens=100" in caplog.text and "output_tokens=20" in caplog.text
+    assert "PRIVATE USER REQUEST" not in caplog.text
+    assert sample_document.blocks[0].text not in caplog.text
+
+
+@pytest.mark.parametrize("name,value", [
+    ("ai_daily_chat_limit", 0), ("ai_daily_chat_limit", 201),
+    ("ai_max_rounds", 0), ("ai_max_rounds", 13),
+    ("ai_max_tokens", 999), ("ai_max_tokens", 640000),
+    ("ai_max_total_output_tokens", 999), ("ai_max_total_output_tokens", 200001),
+    ("ai_max_total_input_tokens", 9999), ("ai_max_total_input_tokens", 2000001),
+])
+def test_invalid_launch_limits_fail_settings_validation(name, value):
+    from pydantic import ValidationError
+    from config.settings import Settings
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **{name: value})

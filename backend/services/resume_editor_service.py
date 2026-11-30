@@ -1,10 +1,12 @@
 import json
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 
+from config.settings import settings
 from dtos.resume_editor_dtos import (
     EditorChatRequest,
     EditorDocumentResponse,
@@ -22,6 +24,7 @@ from libraries.resumes.pdf_worker import PDFTimeoutError, run_pdf_task
 from models.resume import Resume
 from repositories.resume_repository import ResumeRepository, function_scoped_resume_repository
 from repositories.target_job_repository import TargetJobRepository, target_job_repository
+from repositories.ai_usage_repository import AiUsageRepository, ai_usage_repository
 from services.resume_edit_agent import Event, ResumeEditAgent, resume_edit_agent
 from services.resume_service import MAX_UPLOAD_BYTES
 
@@ -32,10 +35,12 @@ class ResumeEditorService:
         resume_repository: ResumeRepository,
         target_job_repository: TargetJobRepository,
         agent: ResumeEditAgent,
+        usage_repository: AiUsageRepository,
     ):
         self.resume_repository = resume_repository
         self.target_job_repository = target_job_repository
         self.agent = agent
+        self.usage_repository = usage_repository
 
     async def _owned_resume(self, profile_id: UUID, resume_id: UUID) -> Resume:
         resume = await self.resume_repository.get_resume(resume_id, profile_id)
@@ -132,18 +137,28 @@ class ResumeEditorService:
                 "\n\nLayout constraint: keep this resume to one page. Prefer concise rewrites of "
                 "existing bullets. Keep facts intact and avoid adding sections unless they are essential."
             )
+        allowed = await run_in_threadpool(
+            self.usage_repository.reserve_chat, profile_id, settings.ai_daily_chat_limit,
+        )
+        if not allowed:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Daily AI chat limit reached. Please try again after midnight UTC.",
+            )
         events = self.agent.run(request.document, message, request.history, targets)
         return _server_sent_events(events)
 
 
 async def _server_sent_events(events: AsyncIterator[Event]) -> AsyncIterator[str]:
-    async for event in events:
-        yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+    async with aclosing(events):
+        async for event in events:
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
 
 def resume_editor_service(
     resume_repository: ResumeRepository = Depends(function_scoped_resume_repository),
     target_job_repository: TargetJobRepository = Depends(target_job_repository),
     agent: ResumeEditAgent = Depends(resume_edit_agent),
+    usage_repository: AiUsageRepository = Depends(ai_usage_repository),
 ) -> ResumeEditorService:
-    return ResumeEditorService(resume_repository, target_job_repository, agent)
+    return ResumeEditorService(resume_repository, target_job_repository, agent, usage_repository)

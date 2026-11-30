@@ -215,7 +215,12 @@ VOYAGE_API_KEY=
 VOYAGE_MODEL=voyage-4-lite
 EMBEDDING_DIM=1024
 ANTHROPIC_API_KEY=
-ANTHROPIC_MODEL=claude-opus-5-5
+ANTHROPIC_MODEL=claude-sonnet-5-5
+AI_DAILY_CHAT_LIMIT=10
+AI_MAX_ROUNDS=6
+AI_MAX_TOKENS=16000
+AI_MAX_TOTAL_OUTPUT_TOKENS=30000
+AI_MAX_TOTAL_INPUT_TOKENS=200000
 JSEARCH_API_KEY=
 RECOMMENDATION_SEARCH_MODE=hnsw
 RECOMMENDATION_HNSW_EF_SEARCH=400
@@ -238,6 +243,11 @@ TEST_DATABASE_URL=
   Fallback reason and scoring version are recorded with the saved analysis.
 - Anthropic enables editor chat. Without it, preview, manual editing, PDF export,
   and save remain available. `ANTHROPIC_MODEL` overrides the configured default.
+- AI chat defaults to Sonnet 5.5, 10 admitted actions per user per UTC day, and
+  configurable per-action round/input/output budgets. Only one chat per account
+  may run at a time; deploy with one replica and one worker for this in-memory
+  guard. Apply the new usage-table
+  migration before deploying; see [AI cost-control rollout](docs/deployment/backend.md#ai-chat-cost-control-rollout).
 - JSearch is optional; stored/local job search works without it.
 - `VOYAGE_MODEL` defaults to `voyage-4-lite`; vectors use 1,024 dimensions. Pasted
   descriptions use semantic scoring only when the stored resume model matches

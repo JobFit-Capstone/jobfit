@@ -45,6 +45,60 @@ The frontend separately needs `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and
 
 ## 2. Review database migrations
 
+### AI chat cost-control rollout
+
+Before deploying the AI cost-control release, apply
+`20261129000000_ai_chat_usage.sql` to the confirmed target after reviewing the
+existing migration history. This adds a backend-only `ai_usage` table; the API
+health check returns 503 if it is missing. No prompts or resume content are stored
+in the usage table. Browser roles cannot change the allowance.
+
+The backend reserves one chat action atomically before streaming or calling
+Claude, across all workers/replicas. The daily allowance resets at midnight UTC.
+After ownership/job validation, admitted attempts count even if token preflight,
+the provider, or the client connection subsequently fails; they are not refunded.
+Preview, manual edits, PDF rendering and downloads do not consume chat allowance.
+
+Only one AI request per account may run at a time. A second request returns 429
+before consuming quota; the slot is released after completion, failure, or client
+disconnect. This guard is in memory: keep Railway at **one replica and one
+Uvicorn worker**. The daily database quota works across processes, but the
+in-flight guard does not. Replace the guard with a database/distributed lock
+before scaling beyond one process.
+
+Set these backend-only variables on Railway or your chosen API host:
+
+```ini
+ANTHROPIC_API_KEY=your-dedicated-demo-key
+ANTHROPIC_MODEL=claude-sonnet-5-5
+AI_DAILY_CHAT_LIMIT=10
+AI_MAX_ROUNDS=6
+AI_MAX_TOKENS=16000
+AI_MAX_TOTAL_OUTPUT_TOKENS=30000
+AI_MAX_TOTAL_INPUT_TOKENS=200000
+CORS_ORIGINS=["https://your-demo.vercel.app"]
+```
+
+Use the real frontend origin. Values are read when the backend starts; restart or
+redeploy after changing them. Out-of-range limits fail settings validation.
+Per-action input budgets count all rounds, including cached input. Each round is
+preflighted with Anthropic's token-count endpoint before generation; counts are
+estimates, so they do not establish an exact monetary cap. The output allowance
+shrinks across rounds. SDK retries are disabled and provider requests have a
+60-second timeout. Logs contain model, rounds and token totals, never prompt text;
+incomplete rounds may have billed tokens absent from the log.
+
+The default model is Sonnet 5.5, with `ANTHROPIC_MODEL` available to override it.
+Validate quality on synthetic demo resumes before launch. Set a separate workspace
+spend cap below the $20 balance (for example, $10), keep auto-reload off, and
+monitor Console usage. Measure 3–5 real tailoring actions from the token logs
+before choosing a daily allowance: users × daily allowance × cost per action
+should fit the available budget. These per-account limits do
+not prevent abuse across many accounts and do not replace IP rate limits,
+verified-email/signup controls, or a user-facing third-party processing disclosure.
+
+### General migration checks
+
 From the repository root, use the Supabase CLI to link the intended **staging**
 project, then inspect its history and preview the changes:
 

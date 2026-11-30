@@ -17,4 +17,5 @@ def claude_client() -> anthropic.AsyncAnthropic | None:
     api_key = settings.anthropic_api_key
     if api_key is None or not api_key.get_secret_value().strip():
         return None
-    return anthropic.AsyncAnthropic(api_key=api_key.get_secret_value())
+    # Avoid hidden SDK retries multiplying the per-action request budget.
+    return anthropic.AsyncAnthropic(api_key=api_key.get_secret_value(), max_retries=0, timeout=60)

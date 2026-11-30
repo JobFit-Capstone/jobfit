@@ -6,7 +6,9 @@ preview can highlight changes while Claude is still working.
 """
 
 import logging
+from time import perf_counter
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from html import escape
 from typing import Any
 
@@ -32,9 +34,12 @@ from libraries.resumes.document import (
 )
 
 logger = logging.getLogger(__name__)
+usage_logger = logging.getLogger("uvicorn.error.ai_usage")
 
-MAX_ROUNDS = 12
-MAX_TOKENS = 64000
+MAX_ROUNDS = settings.ai_max_rounds
+MAX_TOKENS = settings.ai_max_tokens
+MAX_TOTAL_OUTPUT_TOKENS = settings.ai_max_total_output_tokens
+MAX_TOTAL_INPUT_TOKENS = settings.ai_max_total_input_tokens
 MAX_JOB_DESCRIPTION_CHARS = 12000
 MAX_QUESTIONS = 3
 BETAS = ["server-side-fallback-2026-07-01"]
@@ -400,20 +405,25 @@ class ResumeEditAgent:
     def configured(self) -> bool:
         return self.client is not None
 
-    def _stream(self, messages: list[dict[str, Any]]):
+    def _request(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
+        return {
+            "model": self.model, "system": SYSTEM_PROMPT, "tools": TOOLS,
+            "messages": messages, "thinking": {"type": "adaptive"},
+            "output_config": {"effort": "medium"},
+            "cache_control": {"type": "ephemeral"}, "betas": BETAS,
+        }
+
+    async def _count_input(self, messages: list[dict[str, Any]]) -> int:
+        assert self.client is not None
+        count = await self.client.beta.messages.count_tokens(**self._request(messages))
+        return count.input_tokens
+
+    def _stream(self, messages: list[dict[str, Any]], max_tokens: int):
         assert self.client is not None
         return self.client.beta.messages.stream(
-            model=self.model,
-            max_tokens=MAX_TOKENS,
-            system=SYSTEM_PROMPT,
-            tools=TOOLS,
-            messages=messages,
-            thinking={"type": "adaptive"},
-            output_config={"effort": "medium"},
-            # Caches the conversation prefix across rounds of the tool loop.
-            cache_control={"type": "ephemeral"},
+            **self._request(messages),
+            max_tokens=max_tokens,
             # On a policy decline, the API re-runs the request on a fallback model.
-            betas=BETAS,
             fallbacks="default",
         )
 
@@ -423,6 +433,33 @@ class ResumeEditAgent:
         message: str,
         history: list[ChatTurn],
         jobs: list[TargetJob],
+    ) -> AsyncIterator[Event]:
+        started = perf_counter()
+        usage = {"rounds": 0, "input": 0, "output": 0, "cache_read": 0,
+                 "cache_creation": 0, "reserved_input": 0, "completed_rounds": 0}
+        try:
+            async with aclosing(self._run(document, message, history, jobs, usage)) as events:
+                async for event in events:
+                    yield event
+        finally:
+            # Counts only: never log resume text, messages, job content, or keys.
+            # completed_rounds < rounds means provider usage may be incomplete.
+            usage_logger.info(
+                "resume_editor_usage model=%s rounds=%s completed_rounds=%s "
+                "input_tokens=%s cache_read_input_tokens=%s cache_creation_input_tokens=%s "
+                "output_tokens=%s duration_ms=%.0f",
+                self.model, usage["rounds"], usage["completed_rounds"], usage["input"],
+                usage["cache_read"], usage["cache_creation"], usage["output"],
+                (perf_counter() - started) * 1000,
+            )
+
+    async def _run(
+        self,
+        document: ResumeDocument,
+        message: str,
+        history: list[ChatTurn],
+        jobs: list[TargetJob],
+        usage: dict[str, int],
     ) -> AsyncIterator[Event]:
         editor = DocumentEditor(document)
         messages = build_messages(document, message, history, jobs)
@@ -434,6 +471,10 @@ class ResumeEditAgent:
             return {"type": "done", "document": editor.document.model_dump(), "reply": "".join(reply).strip()}
 
         for _round in range(MAX_ROUNDS):
+            remaining_output = MAX_TOTAL_OUTPUT_TOKENS - usage["output"]
+            if remaining_output <= 0:
+                yield {"type": "error", "message": "The AI output budget for this message was reached. Edits made so far are kept. Ask it to continue."}
+                break
             outcomes: dict[str, ToolOutcome] = {}
             pending: Any = None
             round_text = False
@@ -451,7 +492,16 @@ class ResumeEditAgent:
                 return [{"type": "edit", "edit": outcome.edit.model_dump()}] if outcome.edit else []
 
             try:
-                async with self._stream(messages) as stream:
+                # Count the complete request, including tools, history and cached
+                # prefixes, before each paid generation. Counts are estimates;
+                # retain the larger of the estimate and reported actual usage.
+                input_tokens = await self._count_input(messages)
+                if input_tokens + usage["reserved_input"] > MAX_TOTAL_INPUT_TOKENS:
+                    yield {"type": "error", "message": "The AI input budget for this message was reached. Edits made so far are kept. Shorten the resume, history, or request."}
+                    break
+                usage["reserved_input"] += input_tokens
+                usage["rounds"] += 1
+                async with self._stream(messages, min(MAX_TOKENS, remaining_output)) as stream:
                     async for event in stream:
                         if event.type == "text":
                             if not round_text and reply:
@@ -467,6 +517,16 @@ class ResumeEditAgent:
                         elif event.type == "content_block_stop" and event.content_block.type == "tool_use":
                             pending = event.content_block
                     response = await stream.get_final_message()
+                actual = response.usage
+                cache_read = actual.cache_read_input_tokens or 0
+                cache_creation = actual.cache_creation_input_tokens or 0
+                actual_input = actual.input_tokens + cache_read + cache_creation
+                usage["input"] += actual.input_tokens
+                usage["cache_read"] += cache_read
+                usage["cache_creation"] += cache_creation
+                usage["reserved_input"] += max(0, actual_input - input_tokens)
+                usage["output"] += actual.output_tokens
+                usage["completed_rounds"] += 1
             except anthropic.APIError as exc:
                 logger.warning("Resume editor request failed type=%s status=%s",
                                type(exc).__name__, getattr(exc, "status_code", None))
@@ -485,7 +545,11 @@ class ResumeEditAgent:
                     yield out
             elif response.stop_reason == "max_tokens":
                 # A tool input cut off by the token limit is incomplete; don't apply it.
-                yield {"type": "error", "message": "The response was too long and was cut off. Try a narrower request."}
+                if usage["output"] >= MAX_TOTAL_OUTPUT_TOKENS:
+                    message = "The AI output budget for this message was reached. Edits made so far are kept. Ask it to continue."
+                else:
+                    message = "The response was too long and was cut off. Edits made so far are kept. Try a narrower request."
+                yield {"type": "error", "message": message}
                 break
             elif response.stop_reason == "refusal":
                 yield {"type": "error", "message": "The AI editor declined this request."}
@@ -497,6 +561,14 @@ class ResumeEditAgent:
             # The user answers in their next message, so the turn ends here. Edits made
             # before the question stay applied.
             if not tool_uses or questions:
+                break
+            # Stop immediately on the final allowed round too, so budget
+            # exhaustion isn't misreported as exceeding the step limit.
+            if usage["output"] >= MAX_TOTAL_OUTPUT_TOKENS:
+                yield {"type": "error", "message": "The AI output budget for this message was reached. Edits made so far are kept. Ask it to continue."}
+                break
+            if usage["reserved_input"] >= MAX_TOTAL_INPUT_TOKENS:
+                yield {"type": "error", "message": "The AI input budget for this message was reached. Edits made so far are kept. Shorten the resume, history, or request."}
                 break
             messages.append({"role": "assistant", "content": response.content})
             messages.append({"role": "user", "content": [

@@ -10,6 +10,7 @@ from dtos.resume_editor_dtos import (
     EditorRenderRequest,
 )
 from services.resume_editor_service import ResumeEditorService, resume_editor_service
+from services.ai_limits import ChatStreamingResponse, acquire_chat_slot, release_chat_slot
 from services.resume_service import MAX_UPLOAD_BYTES
 from libraries.uploads import pdf_upload_openapi
 
@@ -59,10 +60,10 @@ async def chat_with_editor(
     profile_id: UUID = Depends(get_current_profile_id),
     service: ResumeEditorService = Depends(resume_editor_service),
 ) -> StreamingResponse:
-    events = await service.chat(profile_id, resume_id, body)
-    return StreamingResponse(
-        events,
-        media_type="text/event-stream",
-        # Keep proxies from buffering the stream, so edits appear as they happen.
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
+    acquire_chat_slot(profile_id)
+    try:
+        events = await service.chat(profile_id, resume_id, body)
+        return ChatStreamingResponse(events, profile_id)
+    except BaseException:
+        release_chat_slot(profile_id)
+        raise

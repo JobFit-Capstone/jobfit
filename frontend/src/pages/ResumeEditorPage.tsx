@@ -1,9 +1,10 @@
 import {
-  ArrowLeft, CheckCheck, Download, Eye, FileText, Loader2, PanelRightClose, Pencil, Save, Sparkles,
+  CheckCheck, Download, Eye, FileText, Loader2, PanelRightClose, Pencil, Save, Sparkles,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import EditorChat from '../components/editor/EditorChat'
+import { headerActions, headerBand, headerInner, headerRow, pageTitle } from '../components/PageHeader'
 import ResumePreview from '../components/editor/ResumePreview'
 import { EditorSkeleton, PdfSkeleton } from '../components/Skeleton'
 import { ErrorMessage } from '../components/StatusMessage'
@@ -12,6 +13,7 @@ import { useSavedJobs } from '../context/useSavedJobs'
 import { useApi } from '../hooks/useApi'
 import { MAX_FILENAME_LENGTH, useResumeEditor } from '../hooks/useResumeEditor'
 import { useSlowRequest } from '../hooks/useSlowRequest'
+import { button, eyebrow, sectionTitle } from '../components/ui'
 import { getAnalysisDetail, getJob, openResumeEditor, renderResumePdf } from '../services/api'
 import { editorHandoff } from '../utils/analysisPresentation'
 import { loadResumePdf } from '../services/resumeStorage'
@@ -49,10 +51,10 @@ function EditorLoader({ resumeId, userId, jobId, analysisId, actionId }: {
 
   if (error) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 p-4 sm:p-6">
         <ErrorMessage message={error} onRetry={retry} />
-        {(jobId || analysisId) && <Link to={`/documents/${resumeId}/edit`} className="block text-sm underline">Open editor without a suggestion</Link>}
-        <Link to="/documents" className="text-sm underline">Back to documents</Link>
+        {(jobId || analysisId) && <Link to={`/documents/${resumeId}/edit`} className="block text-sm font-bold underline">Open editor without a suggestion</Link>}
+        <Link to="/documents" className="text-sm font-bold underline">Back to documents</Link>
       </div>
     )
   }
@@ -160,134 +162,136 @@ function ResumeEditor({ resumeId, opened, targetJob, initialPrompt }: {
     setFocus({ blockId, at: Date.now() })
   }
 
-  const toolbarButton =
-    'inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm hover:bg-gray-100 disabled:opacity-50'
-
-  // On large screens the editor is a grid: the toolbar and the chat's title bar
-  // share the first row, so they always match in height, and the chat column's
-  // width animates between open and closed.
+  // The page header sits above a grid of the resume and the chat column, whose
+  // width animates between open and closed on large screens.
   return (
-    <div className={`grid grid-cols-1 lg:h-full lg:grid-rows-[auto_minmax(0,1fr)] lg:transition-[grid-template-columns] lg:duration-300 lg:ease-in-out motion-reduce:transition-none ${
-      chatOpen ? 'lg:grid-cols-[minmax(0,1fr)_460px] xl:grid-cols-[minmax(0,1fr)_520px]' : 'lg:grid-cols-[minmax(0,1fr)_0px]'}`}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-gray-200 bg-white px-4 py-2.5 lg:col-start-1 lg:row-start-1">
-        <Link to={targetJob ? `/jobs/${targetJob.id}?${new URLSearchParams({ resume: resumeId })}` : '/documents'}
-          className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900">
-          <ArrowLeft size={16} aria-hidden /> {targetJob ? 'Back to job' : 'Documents'}
-        </Link>
-        <div className="min-w-0 flex-1">
-          <h1 className="sr-only">Improve {opened.filename || 'resume'}</h1>
-          <FilenameField value={editor.filename} disabled={editor.saving}
-            onChange={editor.setFilename} onCommit={editor.commitFilename} />
-          <p className="truncate px-1.5 text-xs text-gray-500" role="status">
-            Copy of {opened.filename || 'your resume'} · {editor.saving ? 'Saving…' : editor.dirty ? 'Unsaved changes' : 'No unsaved changes'}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="View" className="inline-flex rounded-md border border-gray-300 bg-white p-0.5 text-sm">
-            {(['preview', 'pdf'] as const).map((option) => (
-              <button key={option} type="button" aria-pressed={view === option} onClick={() => setView(option)}
-                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 ${view === option ? 'bg-gray-900 text-white' : 'hover:bg-gray-100'}`}>
-                {option === 'preview' ? <><Eye size={14} aria-hidden /> Changes</> : <><FileText size={14} aria-hidden /> PDF</>}
-              </button>
-            ))}
-          </div>
-          <label className="inline-flex items-center gap-1.5 text-sm">
-            <input type="checkbox" checked={singlePage} disabled={editor.streaming || editor.saving || downloading}
-              onChange={(event) => setSinglePage(event.target.checked)} />
-            Fit to one page
-          </label>
-          {view === 'preview' && (
-            <label className="inline-flex items-center gap-1.5 text-sm">
-              <input type="checkbox" checked={showChanges} onChange={(event) => setShowChanges(event.target.checked)} />
-              Highlight changes
-            </label>
-          )}
-          {view === 'preview' && showChanges && pending > 0 && (
-            <button type="button" className={toolbarButton} disabled={editor.streaming}
-              onClick={() => setTracked(markAllReviewed)}>
-              <CheckCheck size={16} aria-hidden /> Mark all reviewed ({pending})
-            </button>
-          )}
-          <button type="button" className={toolbarButton} disabled={downloading} onClick={() => void download()}>
-            {downloading ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Download size={16} aria-hidden />} Download
-          </button>
-          <button type="button" disabled={editor.saving || editor.streaming} onClick={() => void editor.save()}
-            className="inline-flex items-center gap-1.5 rounded-md bg-gray-900 px-3 py-1.5 text-sm text-white hover:bg-gray-700 disabled:opacity-50">
-            <Save size={16} aria-hidden /> Save resume
-          </button>
-          {!chatOpen && (
-            <button type="button" onClick={() => setChatOpen(true)} aria-expanded={false} aria-controls="editor-chat"
-              aria-label={editor.streaming ? 'Open the AI editor (working)' : 'Open the AI editor'} title="Open the AI editor"
-              className="relative rounded-md bg-gray-900 p-2 text-white hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900">
-              <Sparkles size={16} aria-hidden />
-              {editor.streaming && (
-                <span className="absolute -right-1 -top-1 flex h-3 w-3" aria-hidden>
-                  <span className="absolute h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative h-3 w-3 rounded-full border-2 border-white bg-emerald-500" />
-                </span>
+    <div className="flex flex-col lg:h-full">
+      <header className={`${headerBand} shrink-0`}>
+        <div className={headerInner}>
+          <div className={headerRow}>
+            <div className="min-w-0 space-y-1.5">
+              <p className={eyebrow}>AI resume editor</p>
+              <h1 className="sr-only">Improve {opened.filename || 'resume'}</h1>
+              <FilenameField value={editor.filename} disabled={editor.saving}
+                onChange={editor.setFilename} onCommit={editor.commitFilename} />
+              <p className="truncate pt-1 text-base text-muted" role="status">
+                Copy of {opened.filename || 'your resume'} · {editor.saving ? 'Saving…' : editor.dirty ? 'Unsaved changes' : 'No unsaved changes'}
+              </p>
+            </div>
+            <div className={headerActions}>
+              <div role="group" aria-label="View" className="inline-flex rounded-full bg-chip p-1 text-sm">
+                {(['preview', 'pdf'] as const).map((option) => (
+                  <button key={option} type="button" aria-pressed={view === option} onClick={() => setView(option)}
+                    className={`inline-flex min-h-9 items-center gap-1 rounded-full px-3.5 font-bold ${view === option ? 'bg-navy text-white' : 'text-ink-2 hover:text-navy'}`}>
+                    {option === 'preview' ? <><Eye size={14} aria-hidden /> Changes</> : <><FileText size={14} aria-hidden /> PDF</>}
+                  </button>
+                ))}
+              </div>
+              <label className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink-2">
+                <input type="checkbox" checked={singlePage} disabled={editor.streaming || editor.saving || downloading}
+                  onChange={(event) => setSinglePage(event.target.checked)} />
+                Fit to one page
+              </label>
+              {view === 'preview' && (
+                <label className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink-2">
+                  <input type="checkbox" checked={showChanges} onChange={(event) => setShowChanges(event.target.checked)} />
+                  Highlight changes
+                </label>
               )}
-            </button>
+              {view === 'preview' && showChanges && pending > 0 && (
+                <button type="button" className={button.secondary} disabled={editor.streaming}
+                  onClick={() => setTracked(markAllReviewed)}>
+                  <CheckCheck size={16} aria-hidden /> Mark all reviewed ({pending})
+                </button>
+              )}
+              <button type="button" className={button.secondary} disabled={downloading} onClick={() => void download()}>
+                {downloading ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Download size={16} aria-hidden />} Download
+              </button>
+              <button type="button" disabled={editor.saving || editor.streaming} onClick={() => void editor.save()}
+                className={button.primary}>
+                <Save size={16} aria-hidden /> Save resume
+              </button>
+              {!chatOpen && (
+                <button type="button" onClick={() => setChatOpen(true)} aria-expanded={false} aria-controls="editor-chat"
+                  aria-label={editor.streaming ? 'Open the AI editor (working)' : 'Open the AI editor'} title="Open the AI editor"
+                  className="relative flex size-11 items-center justify-center rounded-full bg-orange text-navy hover:bg-orange-light">
+                  <Sparkles size={18} aria-hidden />
+                  {editor.streaming && (
+                    <span className="absolute -right-1 -top-1 flex h-3 w-3" aria-hidden>
+                      <span className="absolute h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                      <span className="relative h-3 w-3 rounded-full border-2 border-white bg-emerald-500" />
+                    </span>
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div className={`grid min-h-0 flex-1 grid-cols-1 lg:grid-rows-[minmax(0,1fr)] lg:transition-[grid-template-columns] lg:duration-300 lg:ease-in-out motion-reduce:transition-none ${
+        chatOpen ? 'lg:grid-cols-[minmax(0,1fr)_460px] xl:grid-cols-[minmax(0,1fr)_520px]' : 'lg:grid-cols-[minmax(0,1fr)_0px]'}`}>
+        <section aria-label="Resume preview" className="relative h-[75vh] min-h-0 lg:h-auto">
+          {exportError && <div className="absolute inset-x-4 top-3 z-10"><ErrorMessage message={exportError} /></div>}
+          {view === 'preview' ? (
+            <ResumePreview
+              tracked={tracked}
+              onChange={setTracked}
+              showChanges={showChanges}
+              readOnly={editor.streaming}
+              lastEdit={editor.lastEdit}
+              follow={editor.streaming}
+              focus={focus}
+            />
+          ) : pdf.error ? (
+            <div className="p-4"><ErrorMessage message={pdf.error} /></div>
+          ) : pdf.url ? (
+            <iframe title="PDF preview of the edited resume" src={pdf.url} className="h-full w-full" />
+          ) : (
+            <PdfSkeleton label="Rendering PDF…" className="h-full" />
           )}
-        </div>
+        </section>
+
+        {/* Its contents keep their width and are clipped as the column narrows, so
+            the chat slides out to the right. It stays mounted while closed, so a
+            draft message survives. */}
+        <aside id="editor-chat" aria-label="AI editor chat" inert={!chatOpen}
+          className={`flex min-h-0 min-w-0 flex-col overflow-hidden transition-opacity duration-300 motion-reduce:transition-none ${
+            chatOpen ? 'opacity-100' : 'pointer-events-none opacity-0 max-lg:hidden'}`}>
+          <div className="flex shrink-0 items-center justify-between gap-3 border-y border-line bg-white px-5 py-4 lg:w-[460px] lg:border-t-0 lg:border-l xl:w-[520px]">
+            <h2 className={`flex items-center gap-3.5 ${sectionTitle}`}>
+              <span aria-hidden className="flex size-11 -rotate-6 items-center justify-center rounded-xl bg-sky text-sky-ink"><Sparkles size={20} /></span>
+              AI editor
+            </h2>
+            <button type="button" onClick={() => setChatOpen(false)} aria-expanded aria-controls="editor-chat"
+              aria-label="Collapse the AI editor" title="Collapse the AI editor"
+              className={button.icon}>
+              <PanelRightClose size={18} aria-hidden />
+            </button>
+          </div>
+          <div className="flex h-[80vh] min-h-0 flex-col border-line bg-surface lg:h-auto lg:flex-1 lg:w-[460px] lg:border-l xl:w-[520px]">
+            <EditorChat
+              initialPrompt={initialPrompt}
+              messages={editor.messages}
+              aiEnabled={opened.ai_enabled}
+              streaming={editor.streaming}
+              saving={editor.saving}
+              savedJobs={savedJobs}
+              targetJobs={editor.targetJobs}
+              maxTargetJobs={editor.maxTargetJobs}
+              undoableTurnId={editor.undoableTurnId}
+              pendingQuestionsId={editor.pendingQuestionsId}
+              onSend={(text) => void editor.send(text)}
+              onAnswer={(turnId, answers) => void editor.answer(turnId, answers)}
+              onStop={editor.stop}
+              onAddJob={editor.addTargetJob}
+              onRemoveJob={editor.removeTargetJob}
+              onUndo={editor.undoTurn}
+              onFocusBlock={focusBlock}
+            />
+          </div>
+        </aside>
       </div>
-
-      <section aria-label="Resume preview" className="relative h-[75vh] min-h-0 lg:col-start-1 lg:row-start-2 lg:h-auto">
-        {exportError && <div className="absolute inset-x-4 top-3 z-10"><ErrorMessage message={exportError} /></div>}
-        {view === 'preview' ? (
-          <ResumePreview
-            tracked={tracked}
-            onChange={setTracked}
-            showChanges={showChanges}
-            readOnly={editor.streaming}
-            lastEdit={editor.lastEdit}
-            follow={editor.streaming}
-            focus={focus}
-          />
-        ) : pdf.error ? (
-          <div className="p-4"><ErrorMessage message={pdf.error} /></div>
-        ) : pdf.url ? (
-          <iframe title="PDF preview of the edited resume" src={pdf.url} className="h-full w-full" />
-        ) : (
-          <PdfSkeleton label="Rendering PDF…" className="h-full" />
-        )}
-      </section>
-
-      {/* Spans both rows as a subgrid. Its contents keep their width and are clipped
-          as the column narrows, so the chat slides out to the right. It stays
-          mounted while closed, so a draft message survives. */}
-      <aside id="editor-chat" aria-label="AI editor chat" inert={!chatOpen}
-        className={`flex min-w-0 flex-col overflow-hidden transition-opacity duration-300 motion-reduce:transition-none lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:grid lg:grid-rows-subgrid ${
-          chatOpen ? 'opacity-100' : 'pointer-events-none opacity-0 max-lg:hidden'}`}>
-        <div className="flex items-center justify-between border-y border-gray-200 bg-white px-4 py-2.5 lg:w-[460px] lg:border-l lg:border-t-0 xl:w-[520px]">
-          <h2 className="flex items-center gap-2 text-sm font-semibold"><Sparkles size={16} aria-hidden /> AI editor</h2>
-          <button type="button" onClick={() => setChatOpen(false)} aria-expanded aria-controls="editor-chat"
-            aria-label="Collapse the AI editor" title="Collapse the AI editor"
-            className="rounded-md p-1.5 text-gray-600 hover:bg-gray-100 hover:text-gray-900">
-            <PanelRightClose size={18} aria-hidden />
-          </button>
-        </div>
-        <div className="flex h-[80vh] min-h-0 flex-col border-gray-200 bg-gray-50 lg:h-auto lg:w-[460px] lg:border-l xl:w-[520px]">
-          <EditorChat
-            initialPrompt={initialPrompt}
-            messages={editor.messages}
-            aiEnabled={opened.ai_enabled}
-            streaming={editor.streaming}
-            saving={editor.saving}
-            savedJobs={savedJobs}
-            targetJobs={editor.targetJobs}
-            maxTargetJobs={editor.maxTargetJobs}
-            undoableTurnId={editor.undoableTurnId}
-            pendingQuestionsId={editor.pendingQuestionsId}
-            onSend={(text) => void editor.send(text)}
-            onAnswer={(turnId, answers) => void editor.answer(turnId, answers)}
-            onStop={editor.stop}
-            onAddJob={editor.addTargetJob}
-            onRemoveJob={editor.removeTargetJob}
-            onUndo={editor.undoTurn}
-            onFocusBlock={focusBlock}
-          />
-        </div>
-      </aside>
     </div>
   )
 }
@@ -299,7 +303,7 @@ function FilenameField({ value, disabled, onChange, onCommit }: {
   onChange: (value: string) => void
   onCommit: () => void
 }) {
-  const text = 'text-lg font-semibold'
+  const text = pageTitle
   return (
     <div className="flex min-w-0 items-center">
       <label htmlFor="resume-filename" className="sr-only">File name</label>
@@ -313,10 +317,10 @@ function FilenameField({ value, disabled, onChange, onCommit }: {
           onBlur={onCommit}
           onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
           title="Rename the saved file"
-          className={`col-start-1 row-start-1 w-full min-w-[4ch] rounded-md border border-transparent bg-transparent pl-1.5 pr-0.5 ${text} hover:border-gray-300 focus:border-gray-400 focus:bg-white focus:outline-none`} />
+          className={`col-start-1 row-start-1 w-full min-w-[4ch] rounded-xl border border-transparent bg-transparent pl-1.5 pr-0.5 ${text} hover:border-line-strong focus:border-navy focus:bg-white focus:outline-none`} />
       </span>
       <span className={`${text} text-gray-400`}>.pdf</span>
-      <Pencil size={14} className="ml-1.5 shrink-0 text-gray-400" aria-hidden />
+      <Pencil size={22} className="ml-2 shrink-0 text-gray-400" aria-hidden />
     </div>
   )
 }

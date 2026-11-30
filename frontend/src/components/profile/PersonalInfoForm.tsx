@@ -10,6 +10,7 @@ import {
   withHttps,
 } from "../../utils/validation";
 import FormField from "../FormField";
+import { button } from "../ui";
 import SectionCard from "../SectionCard";
 
 const FIELDS: ProfileField[] = [
@@ -192,7 +193,7 @@ export default function PersonalInfoForm({
         {formError && (
           <p
             role="alert"
-            className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
+            className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
           >
             {formError}
           </p>
@@ -201,7 +202,7 @@ export default function PersonalInfoForm({
         <div className="flex flex-wrap items-center justify-end gap-3">
           <p
             role="status"
-            className="mr-auto flex items-center gap-1.5 text-sm text-green-700"
+            className="mr-auto flex items-center gap-1.5 text-sm font-bold text-mint-ink"
           >
             {saved && !dirty && (
               <>
@@ -214,7 +215,7 @@ export default function PersonalInfoForm({
               type="button"
               onClick={reset}
               disabled={pending}
-              className="rounded-md border border-gray-300 px-4 py-2 text-sm hover:bg-gray-100 disabled:opacity-60"
+              className={button.secondary}
             >
               Discard
             </button>
@@ -222,7 +223,7 @@ export default function PersonalInfoForm({
           <button
             type="submit"
             disabled={!dirty || pending}
-            className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className={button.primary}
           >
             {pending ? "Saving…" : "Save changes"}
           </button>

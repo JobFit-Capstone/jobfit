@@ -1,9 +1,99 @@
 @import "tailwindcss";
 
-/* Tailwind v4 gives buttons the default arrow cursor; show a pointer on
-   anything clickable that isn't disabled. Utilities such as
-   cursor-not-allowed still override this. */
+/* JobFit design tokens, taken from the "JobFit UI Mockups" website layout:
+   deep navy ink, a single orange accent, navy-tinted neutrals, and soft tints
+   for status (mint = strong, mist = moderate, peach = needs work). */
+@theme {
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", "DM Sans", ui-sans-serif, system-ui, sans-serif;
+
+  --color-navy: #00244e;
+  --color-navy-deep: #001833;
+  --color-orange: #ff7900;
+  --color-orange-soft: #ffd2ad;
+  --color-orange-light: #ffb37a;
+  --color-surface: #f4f6fa;
+  --color-line: #e2e7ef;
+  --color-line-soft: #edf0f5;
+  --color-line-strong: #c3cedd;
+  --color-ink-2: #34435c;
+  --color-muted: #55627a;
+  --color-on-navy: #c9d6e8;
+  --color-chip: #eef2f7;
+  --color-bar: #b9c9de;
+
+  --color-peach: #ffebdb;
+  --color-peach-ink: #a34700;
+  --color-peach-deep: #5a2a00;
+  --color-mint: #ddf7ec;
+  --color-mint-ink: #0b6e4c;
+  --color-mint-ring: #12a26e;
+  --color-mint-deep: #173b2e;
+  --color-sky: #ddf0fa;
+  --color-sky-ink: #1a5a90;
+  --color-mist: #e5ebf4;
+  --color-mist-ink: #164686;
+  --color-butter: #fdf1cf;
+  --color-butter-ink: #7a5600;
+
+  /* Neutrals follow the design's navy-tinted greys, so components that still
+     use the stock gray/slate scales (the editor, skeletons) match the rest. */
+  --color-gray-50: #f5f7fb;
+  --color-gray-100: #eef2f7;
+  --color-gray-200: #e2e7ef;
+  --color-gray-300: #c3cedd;
+  --color-gray-400: #8e9bb1;
+  --color-gray-500: #55627a;
+  --color-gray-600: #4a5770;
+  --color-gray-700: #34435c;
+  --color-gray-800: #1c2b44;
+  --color-gray-900: #00244e;
+  --color-gray-950: #001833;
+  --color-slate-50: #f5f7fb;
+  --color-slate-100: #eef2f7;
+  --color-slate-200: #e2e7ef;
+  --color-slate-300: #c3cedd;
+  --color-slate-400: #8e9bb1;
+  --color-slate-500: #55627a;
+  --color-slate-600: #4a5770;
+  --color-slate-700: #34435c;
+  --color-slate-800: #1c2b44;
+  --color-slate-900: #00244e;
+  --color-slate-950: #001833;
+  /* The old indigo accent becomes the design's navy-blue. */
+  --color-indigo-50: #eef2f8;
+  --color-indigo-100: #e5ebf4;
+  --color-indigo-200: #c9d6e8;
+  --color-indigo-300: #a9bcd6;
+  --color-indigo-400: #6f8db8;
+  --color-indigo-500: #3a63a0;
+  --color-indigo-600: #164686;
+  --color-indigo-700: #12396e;
+  --color-indigo-800: #0d2d58;
+  --color-indigo-900: #00244e;
+
+  /* Flash a block the AI just changed in the resume editor preview. */
+  --animate-edit-flash: edit-flash 1.6s ease-out;
+
+  @keyframes edit-flash {
+    from {
+      background-color: rgb(255 210 173 / 0.8);
+    }
+  }
+}
+
 @layer base {
+  html {
+    background-color: var(--color-surface);
+  }
+
+  body {
+    @apply bg-surface font-sans text-navy antialiased;
+  }
+
+  /* Tailwind v4 gives buttons the default arrow cursor; show a pointer on
+     anything clickable that isn't disabled. Utilities such as
+     cursor-not-allowed still override this. */
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
   input:is(
@@ -17,15 +107,14 @@
   summary {
     @apply cursor-pointer;
   }
-}
 
-/* Flash a block the AI just changed in the resume editor preview. */
-@theme {
-  --animate-edit-flash: edit-flash 1.6s ease-out;
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-navy);
+  }
 
-  @keyframes edit-flash {
-    from {
-      background-color: rgb(253 224 71 / 0.6);
-    }
+  :focus-visible {
+    outline: 2px solid var(--color-orange);
+    outline-offset: 2px;
   }
 }

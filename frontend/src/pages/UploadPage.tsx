@@ -1,6 +1,9 @@
+import { FileText, Upload } from 'lucide-react'
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import Page from '../components/PageHeader'
 import ResumeSummary from '../components/ResumeSummary'
+import { button } from '../components/ui'
 import { ErrorMessage, SLOW_SERVER_MESSAGE } from '../components/StatusMessage'
 import { useSlowRequest } from '../hooks/useSlowRequest'
 import { useAuth } from '../context/AuthContext'
@@ -106,50 +109,49 @@ export default function UploadPage() {
 
   if (status === 'success' && result) {
     return (
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold">Resume parsed</h1>
-            <p className="mt-1 text-gray-600">{result.filename ?? file?.name}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={reset}
-              disabled={storingPdf}
-              className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium hover:bg-gray-100"
-            >
-              Upload a different resume
-            </button>
-            <Link
-              to={jobId ? `/documents/${result.resume_id}/edit?${new URLSearchParams({ job: jobId })}` : '/jobs'}
-              aria-disabled={jobId && storingPdf ? true : undefined}
-              onClick={(event) => { if (jobId && storingPdf) event.preventDefault() }}
-              className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
-            >
-              {jobId ? 'Tailor resume with AI' : 'Find jobs'}
-            </Link>
-          </div>
-        </div>
-        {storingPdf && <p role="status" className="text-sm text-gray-600">Saving the original PDF…</p>}
+      <Page
+        eyebrow="Upload complete"
+        title="Resume parsed"
+        description={result.filename ?? file?.name}
+        actions={<>
+          <button
+            type="button"
+            onClick={reset}
+            disabled={storingPdf}
+            className={button.secondary}
+          >
+            Upload a different resume
+          </button>
+          <Link
+            to={jobId ? `/documents/${result.resume_id}/edit?${new URLSearchParams({ job: jobId })}` : '/jobs'}
+            aria-disabled={jobId && storingPdf ? true : undefined}
+            onClick={(event) => { if (jobId && storingPdf) event.preventDefault() }}
+            className={button.primary}
+          >
+            {jobId ? 'Tailor resume with AI' : 'Find jobs'}
+          </Link>
+        </>}
+      >
+        {storingPdf && <p role="status" className="text-sm text-muted">Saving the original PDF…</p>}
         {pdfError && session && file && (
           <ErrorMessage
             message="Your resume was parsed, but the original PDF could not be saved for preview."
             onRetry={() => void savePdf(result.resume_id, file)}
           />
         )}
-        {!storingPdf && !pdfError && <Link to="/documents" className="text-sm underline">View PDF in Documents</Link>}
+        {!storingPdf && !pdfError && <Link to="/documents" className={`${button.link} text-sm`}>View PDF in Documents →</Link>}
         <ResumeSummary resume={result} />
-      </div>
+      </Page>
     )
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Upload your resume</h1>
-        <p className="mt-1 text-gray-600">Upload a PDF that fits within the 5 MiB upload limit.</p>
-      </div>
+    <Page
+      eyebrow="Get started"
+      title="Upload your resume"
+      description="Upload a PDF that fits within the 5 MiB upload limit."
+      bodyClassName="mx-auto max-w-3xl space-y-6"
+    >
 
       {(status === 'idle' || status === 'selected') && (
         <div
@@ -159,16 +161,19 @@ export default function UploadPage() {
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={handleDrop}
-          className={`flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors ${
-            dragging ? 'border-gray-900 bg-gray-100' : 'border-gray-300 bg-white'
+          className={`flex flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed px-6 py-14 text-center motion-safe:transition-colors ${
+            dragging ? 'border-navy bg-mist' : 'border-line-strong bg-white'
           }`}
         >
-          <p className="font-medium">Drag and drop your resume here</p>
-          <p className="text-sm text-gray-500">or</p>
+          <span aria-hidden="true" className="flex size-16 -rotate-8 items-center justify-center rounded-[18px] bg-peach text-peach-ink">
+            <Upload size={30} />
+          </span>
+          <p className="font-display text-[22px] font-extrabold">Drag and drop your resume here</p>
+          <p className="text-sm text-muted">or</p>
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium hover:bg-gray-100"
+            className={button.primary}
           >
             Choose file
           </button>
@@ -183,31 +188,36 @@ export default function UploadPage() {
       )}
 
       {rejection && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
           {rejection}
         </p>
       )}
 
       {file && status !== 'idle' && (
-        <div className="rounded-lg border border-gray-200 bg-white p-4">
-          <div className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="truncate font-medium">{file.name}</p>
-              <p className="text-sm text-gray-500">{formatSize(file.size)}</p>
+        <div className="rounded-[22px] border border-line bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-mist text-navy">
+                <FileText size={22} />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate font-bold">{file.name}</p>
+                <p className="text-sm text-muted">{formatSize(file.size)}</p>
+              </div>
             </div>
             {status === 'selected' && (
               <div className="flex shrink-0 gap-2">
                 <button
                   type="button"
                   onClick={reset}
-                  className="rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-100"
+                  className={button.secondary}
                 >
                   Remove
                 </button>
                 <button
                   type="button"
                   onClick={upload}
-                  className="rounded-md bg-gray-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-gray-800"
+                  className={button.primary}
                 >
                   Upload
                 </button>
@@ -217,12 +227,12 @@ export default function UploadPage() {
 
           {status === 'uploading' && (
             <div className="mt-4" role="status">
-              <div className="flex justify-between text-sm text-gray-600">
+              <div className="flex justify-between text-sm font-bold text-ink-2">
                 <span>{progress < 100 ? 'Uploading…' : 'Analyzing your resume…'}</span>
                 <span>{progress}%</span>
               </div>
-              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-gray-200">
-                <div className="h-full rounded-full bg-gray-900 transition-all" style={{ width: `${progress}%` }} />
+              <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-line">
+                <div className="h-full rounded-full bg-navy motion-safe:transition-all" style={{ width: `${progress}%` }} />
               </div>
               {slow && <p className="mt-3 text-sm text-amber-700">{SLOW_SERVER_MESSAGE}</p>}
             </div>
@@ -233,11 +243,11 @@ export default function UploadPage() {
       {status === 'error' && uploadError && (
         <div className="space-y-3">
           <ErrorMessage message={uploadError} onRetry={upload} />
-          <button type="button" onClick={reset} className="text-sm text-gray-600 underline">
+          <button type="button" onClick={reset} className="text-sm font-bold text-ink-2 underline">
             Choose a different file
           </button>
         </div>
       )}
-    </div>
+    </Page>
   )
 }

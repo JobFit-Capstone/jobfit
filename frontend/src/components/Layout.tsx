@@ -2,15 +2,19 @@ import { Suspense } from "react";
 import { Link, NavLink, Outlet, useMatch } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { SavedJobsProvider } from "../context/SavedJobsContext";
+import Logo from "./Logo";
+import { container, PageBody } from "./PageHeader";
 import { ProfileDropdown } from "./ProfileDropdown";
+import SiteFooter from "./SiteFooter";
 import { EditorSkeleton, PageSkeleton } from "./Skeleton";
+import { button } from "./ui";
 
 const navItems = [
   { to: "/jobs", label: "Jobs" },
   { to: "/analyze", label: "Analyze" },
-  { to: "/saved", label: "Saved" },
-  { to: "/history", label: "History" },
+  { to: "/saved", label: "Saved Jobs" },
   { to: "/documents", label: "Documents" },
+  { to: "/history", label: "History" },
 ];
 
 export default function Layout() {
@@ -27,49 +31,55 @@ export default function Layout() {
     authUser?.email?.split("@")[0] ||
     "Account";
   return (
-    <div className={`bg-gray-50 text-gray-900 ${fullScreen ? "flex h-dvh flex-col" : "min-h-screen"}`}>
-      <header className="shrink-0 border-b border-gray-200 bg-white">
-        <div className={`mx-auto flex items-center gap-6 px-4 py-3 ${fullScreen ? "" : "max-w-5xl"}`}>
-          <Link to="/upload" className="text-xl font-bold tracking-tight">
-            JobFit
+    <div className={`bg-surface text-navy ${fullScreen ? "flex h-dvh flex-col" : "flex min-h-screen flex-col"}`}>
+      <header className={`z-30 shrink-0 border-b border-line bg-white ${fullScreen ? "" : "sticky top-0"}`}>
+        <div className={`${container} flex flex-wrap items-center gap-x-7 gap-y-1 py-3`}>
+          <Link to="/" className="rounded-xl">
+            <Logo />
           </Link>
-          <nav className="flex flex-1 flex-wrap gap-x-4 gap-y-2 text-sm">
+          <nav aria-label="Main" className="order-last -mx-1 flex w-full gap-0.5 overflow-x-auto px-1 md:order-none md:mx-0 md:w-auto md:flex-1 md:flex-wrap md:px-0">
             {navItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
-                  isActive
-                    ? "font-semibold text-gray-900"
-                    : "text-gray-500 hover:text-gray-900 motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-in-out"
+                  `inline-flex min-h-11 shrink-0 items-center rounded-full px-3.5 text-[15px] whitespace-nowrap motion-safe:transition-colors ${
+                    isActive ? "bg-mist font-bold text-navy" : "font-semibold text-ink-2 hover:bg-indigo-50"
+                  }`
                 }
               >
                 {item.label}
               </NavLink>
             ))}
           </nav>
-          {authUser && (
-            <ProfileDropdown
-              user={{
-                id: authUser.id,
-                name,
-                email: authUser.email ?? "",
-              }}
-              onLogout={() => void signOut()}
-            />
-          )}
+          <div className="ml-auto flex items-center gap-2.5">
+            <Link to="/upload" className={`${button.primary} hidden sm:inline-flex`}>
+              Upload resume
+            </Link>
+            {authUser && (
+              <ProfileDropdown
+                user={{
+                  id: authUser.id,
+                  name,
+                  email: authUser.email ?? "",
+                }}
+                onLogout={() => void signOut()}
+              />
+            )}
+          </div>
         </div>
       </header>
-      <main className={fullScreen ? "min-h-0 flex-1 overflow-y-auto lg:overflow-hidden" : "mx-auto max-w-5xl px-4 py-8"}>
+      <main className={fullScreen ? "min-h-0 flex-1 overflow-y-auto lg:overflow-hidden" : "flex-1"}>
         <SavedJobsProvider key={authUser?.id}>
           {/* Pages load on demand; suspending here keeps the header on screen. */}
           <Suspense fallback={fullScreen
             ? <EditorSkeleton label="Loading page…" />
-            : <PageSkeleton label="Loading page…" />}>
+            : <PageBody><PageSkeleton label="Loading page…" /></PageBody>}>
             <Outlet />
           </Suspense>
         </SavedJobsProvider>
       </main>
+      {!fullScreen && <SiteFooter />}
     </div>
   );
 }

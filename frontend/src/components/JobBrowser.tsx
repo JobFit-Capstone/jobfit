@@ -1,12 +1,16 @@
-import { ArrowUpRight, Banknote, CircleCheck, MapPin, Sparkles } from 'lucide-react'
+import { ArrowUpRight, Banknote, Check, MapPin, Plus, Sparkles } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApi } from '../hooks/useApi'
 import { getJob, getJobSkillOverlap } from '../services/api'
 import type { JobDetail } from '../types/api'
+import CompanyMark from './CompanyMark'
 import JobCard from './JobCard'
+import ScoreRing from './ScoreRing'
+import { clampScore, scoreBand } from './scoreBand'
 import { JobDetailSkeleton, SkillOverlapSkeleton } from './Skeleton'
 import { ErrorMessage } from './StatusMessage'
+import { button, chip } from './ui'
 
 interface BrowserJob {
   id: string
@@ -15,6 +19,7 @@ interface BrowserJob {
   location?: string | null
   salary?: string | null
   skills?: string[]
+  score?: number
 }
 
 const summaryGroups = [
@@ -24,6 +29,9 @@ const summaryGroups = [
   { category: 'preferred', label: 'Preferred qualifications' },
   { category: 'benefits', label: 'Benefits' },
 ]
+
+const panel = 'rounded-3xl border border-line bg-white p-6'
+const panelTitle = 'font-display text-xl font-extrabold tracking-[-0.01em]'
 
 function excerpt(text: string, limit: number) {
   const value = text.trim()
@@ -44,13 +52,13 @@ function PostingSummary({ job }: { job: JobDetail }) {
   })).filter(({ items }) => items.length > 0)
 
   if (!groups.length) {
-    return <p className="leading-relaxed text-slate-700">{excerpt(job.description, 420) || 'No description available.'}</p>
+    return <p className="leading-relaxed text-ink-2">{excerpt(job.description, 420) || 'No description available.'}</p>
   }
 
   return groups.map(({ label, items }) => (
     <section key={label} className="space-y-2">
-      <h3 className="font-semibold text-slate-900">{label}</h3>
-      <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-700">
+      <h3 className="font-bold text-navy">{label}</h3>
+      <ul className="list-disc space-y-2 pl-5 text-[15px] leading-relaxed text-ink-2">
         {items.map((item, index) => <li key={index}>{excerpt(item, 280)}</li>)}
       </ul>
     </section>
@@ -68,45 +76,62 @@ function ResumeSkillOverlap({ jobId, resumeId }: { jobId: string; resumeId?: str
   const jobQuery = new URLSearchParams({ job: jobId })
 
   return (
-    <section aria-label="Skills at a glance" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section aria-label="Skills at a glance" className={`${panel} space-y-4`}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 className="text-lg font-semibold text-slate-950">Skills at a glance</h2>
-        {total > 0 && <p className="text-sm text-slate-600"><strong className="font-semibold text-slate-900">{matched} of {total}</strong> tracked skills found</p>}
+        <h2 className={panelTitle}>Skills at a glance</h2>
+        {total > 0 && <p className="text-sm text-muted"><strong className="font-bold text-navy">{matched} of {total}</strong> tracked skills found</p>}
       </div>
       {error ? <ErrorMessage message={error} onRetry={retry} /> : !data ? (
         <SkillOverlapSkeleton label="Checking skills…" />
       ) : !overlap ? (
-        <p className="text-sm text-slate-600">
-          <Link to={`/upload?${jobQuery}`} className="font-medium text-indigo-700 underline">Upload a resume</Link> to compare skills and tailor it for this job.
-        </p>
+        <div className="flex flex-col items-center gap-3 rounded-[18px] border-2 border-dashed border-line-strong p-6 text-center">
+          <p className="font-bold">See how you stack up</p>
+          <p className="text-sm text-muted">
+            <Link to={`/upload?${jobQuery}`} className="font-bold text-navy underline">Upload a resume</Link> to compare skills and tailor it for this job.
+          </p>
+        </div>
       ) : (
         <>
-          <p className="text-sm text-slate-600">
-            Compared with <span className="font-medium text-slate-900">{overlap.resume_filename || (resumeId ? 'the selected resume' : 'your active resume')}</span>
+          <p className="text-sm text-muted">
+            Compared with <span className="font-bold text-navy">{overlap.resume_filename || (resumeId ? 'the selected resume' : 'your active resume')}</span>
           </p>
           {total > 0 ? (
-            <ul className="flex flex-wrap gap-2 text-sm">
-              {overlap.matching_skills.map((skill) => (
-                <li key={skill} className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-medium text-emerald-800">
-                  <CircleCheck size={15} aria-hidden="true" />
-                  <span>{skill}<span className="sr-only"> found in resume</span></span>
-                </li>
-              ))}
-              {overlap.missing_skills.map((skill) => (
-                <li key={skill} className="rounded-full border border-slate-200 px-3 py-1 text-slate-700">
-                  {skill}<span className="sr-only"> not detected in resume</span>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="text-sm text-slate-600">No tracked skills found in this posting.</p>}
-          <div className="flex flex-wrap gap-2">
-            <Link to={`/analyze?${new URLSearchParams({ job: jobId, resume: overlap.resume_id })}`}
-              className="inline-flex items-center rounded-lg border border-indigo-200 px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50">
-              Compare my resume
+            <div className="space-y-3">
+              {overlap.matching_skills.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-sm font-bold">Skills you have</p>
+                  <ul className="flex flex-wrap gap-2">
+                    {overlap.matching_skills.map((skill) => (
+                      <li key={skill} className={chip.mint}>
+                        <Check size={14} strokeWidth={3} aria-hidden="true" />
+                        <span>{skill}<span className="sr-only"> found in resume</span></span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {overlap.missing_skills.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-sm font-bold">Skills to add</p>
+                  <ul className="flex flex-wrap gap-2">
+                    {overlap.missing_skills.map((skill) => (
+                      <li key={skill} className={chip.peach}>
+                        <Plus size={14} strokeWidth={3} aria-hidden="true" />
+                        <span>{skill}<span className="sr-only"> not detected in resume</span></span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          ) : <p className="text-sm text-muted">No tracked skills found in this posting.</p>}
+          <div className="flex flex-wrap gap-2.5 pt-1">
+            <Link to={`/documents/${overlap.resume_id}/edit?${jobQuery}`} className={`${button.primary} flex-[1_1_180px]`}>
+              <Sparkles size={18} aria-hidden /> Tailor resume with AI
             </Link>
-            <Link to={`/documents/${overlap.resume_id}/edit?${jobQuery}`}
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
-              <Sparkles size={16} aria-hidden /> Tailor resume with AI
+            <Link to={`/analyze?${new URLSearchParams({ job: jobId, resume: overlap.resume_id })}`}
+              className={`${button.secondary} flex-[1_1_140px]`}>
+              Compare my resume
             </Link>
           </div>
         </>
@@ -124,26 +149,26 @@ export function JobPostingDetail({ id, resumeId }: { id: string; resumeId?: stri
   if (!job) return <JobDetailSkeleton label="Loading job…" />
 
   return (
-    <div className="min-w-0 space-y-3 break-words">
+    <div className="min-w-0 space-y-4 break-words">
       <JobCard job={job} detail />
       <ResumeSkillOverlap key={`${id}:${resumeId ?? ''}`} jobId={id} resumeId={resumeId} />
-      <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-950">About the job</h2>
-        <div role="group" aria-label="Posting view" className="inline-flex rounded-lg bg-slate-100 p-1">
+      <section className={`${panel} space-y-5`}>
+        <h2 className={panelTitle}>About the job</h2>
+        <div role="group" aria-label="Posting view" className="inline-flex rounded-full bg-chip p-1">
           {(['summary', 'full'] as const).map((option) => (
             <button key={option} type="button" aria-pressed={view === option} onClick={() => setView(option)}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium ${view === option ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>
+              className={`min-h-9 rounded-full px-4 text-sm font-bold ${view === option ? 'bg-white text-navy shadow-sm' : 'text-muted hover:text-navy'}`}>
               {option === 'summary' ? 'Summary' : 'Full posting'}
             </button>
           ))}
         </div>
         {view === 'summary' ? <PostingSummary job={job} /> : (
-          <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">
+          <p className="text-[15px] leading-relaxed whitespace-pre-line text-ink-2">
             {job.description || 'No description available.'}
           </p>
         )}
         {job.posting_url && /^https?:\/\//i.test(job.posting_url) && (
-          <a href={job.posting_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-indigo-700 hover:underline">
+          <a href={job.posting_url} target="_blank" rel="noreferrer" className={`${button.link} text-sm`}>
             Original posting <ArrowUpRight size={14} aria-hidden />
           </a>
         )}
@@ -160,32 +185,41 @@ export default function JobBrowser({ jobs, resumeId }: { jobs: BrowserJob[]; res
   const resumeQuery = resumeId ? `?${new URLSearchParams({ resume: resumeId })}` : ''
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <ul aria-label="Job listings" className="space-y-2 lg:max-h-[75vh] lg:overflow-y-auto lg:pr-1">
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <ul aria-label="Job listings" className="space-y-3 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:p-0.5">
         {jobs.map((job) => {
           const isSelected = job.id === selected.id
+          const score = job.score === undefined ? null : clampScore(job.score)
           const details = (
             <>
-              <span className="block font-semibold text-slate-950">{job.title}</span>
-              <span className="mt-0.5 block text-sm text-slate-600">{job.company || 'Company not listed'}</span>
-              {job.location && <span className="mt-2 flex items-center gap-1 text-xs text-slate-600"><MapPin size={13} aria-hidden />{job.location}</span>}
-              <span className="mt-2 flex items-center gap-1 text-xs text-slate-600">
-                <Banknote size={13} className="shrink-0" aria-hidden />
-                {job.salary?.trim() || 'Pay not listed'}
+              <CompanyMark name={job.company} />
+              <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <span className="text-[17px] font-bold text-navy">{job.title}</span>
+                <span className="text-sm text-muted">{job.company || 'Company not listed'}</span>
+                <span className="flex flex-wrap gap-1.5">
+                  {job.location && <span className={chip.neutral}><MapPin size={12} aria-hidden />{job.location}</span>}
+                  <span className={chip.neutral}><Banknote size={12} className="shrink-0" aria-hidden />{job.salary?.trim() || 'Pay not listed'}</span>
+                </span>
+                {!!job.skills?.length && (
+                  <span className="text-xs font-bold text-mint-ink">Matching skills · {job.skills.slice(0, 4).join(', ')}</span>
+                )}
               </span>
-              {!!job.skills?.length && (
-                <span className="mt-2 block text-xs text-indigo-800">Matching skills · {job.skills.slice(0, 4).join(', ')}</span>
+              {score !== null && (
+                <span className="flex shrink-0 flex-col items-center gap-1.5">
+                  <ScoreRing score={score} />
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${scoreBand(score).badge}`}>{scoreBand(score).label.replace(' match', '')}</span>
+                </span>
               )}
             </>
           )
-          const rowClass = 'w-full rounded-xl border px-4 py-3 text-left transition-[background-color,border-color,box-shadow] duration-150 hover:shadow-sm motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-indigo-600'
+          const rowClass = 'flex w-full items-center gap-4 rounded-[20px] border-2 bg-white px-5 py-4.5 text-left motion-safe:transition-[border-color,box-shadow] motion-safe:duration-150 hover:shadow-[0_8px_24px_rgba(0,36,78,0.06)]'
           return (
             <li key={job.id}>
-              <Link to={`/jobs/${job.id}${resumeQuery}`} className={`block border-slate-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/40 lg:hidden ${rowClass}`}>
+              <Link to={`/jobs/${job.id}${resumeQuery}`} className={`border-white lg:hidden ${rowClass}`}>
                 {details}
               </Link>
               <button type="button" aria-pressed={isSelected} onClick={() => setSelectedId(job.id)}
-                className={`hidden lg:block ${rowClass} ${isSelected ? 'border-indigo-300 bg-indigo-50 hover:border-indigo-400' : 'border-slate-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/40'}`}>
+                className={`hidden lg:flex ${rowClass} ${isSelected ? 'border-navy' : 'border-white hover:border-line'}`}>
                 {details}
               </button>
             </li>

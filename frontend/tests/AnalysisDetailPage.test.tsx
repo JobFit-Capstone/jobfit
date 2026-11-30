@@ -144,9 +144,9 @@ it('uses the shared score bands at the exact boundaries and for badge colors', (
     expect(textMatchLabel(score)).toBe(label)
   }
   expect(SCORE_BANDS.map((item) => item.minimum)).toEqual([75, 50, 0])
-  expect(scoreBand(49.99).text).toBe('text-red-700')
-  expect(scoreBand(50).text).toBe('text-amber-700')
-  expect(scoreBand(75).text).toBe('text-green-700')
+  expect(scoreBand(49.99).text).toBe('text-peach-ink')
+  expect(scoreBand(50).text).toBe('text-mist-ink')
+  expect(scoreBand(75).text).toBe('text-mint-ink')
 })
 
 it('handles legacy analyses with missing scores and empty evidence', async () => {

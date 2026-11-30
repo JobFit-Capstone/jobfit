@@ -11,7 +11,7 @@ export default function GoogleButton({ label, onClick, pending = false, disabled
       type="button"
       onClick={onClick}
       disabled={pending || disabled}
-      className="flex w-full items-center justify-center gap-3 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+      className="flex min-h-12 w-full items-center justify-center gap-3 rounded-full border-[1.5px] border-line-strong bg-white px-5 text-[15px] font-bold text-navy hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
     >
       <svg viewBox="0 0 48 48" className="size-[18px]" aria-hidden>
         <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
@@ -26,10 +26,10 @@ export default function GoogleButton({ label, onClick, pending = false, disabled
 
 export function OrDivider() {
   return (
-    <div className="my-5 flex items-center gap-3 text-xs uppercase tracking-wider text-gray-400" role="separator">
-      <span className="h-px flex-1 bg-gray-200" />
+    <div className="my-5 flex items-center gap-3 text-xs font-bold tracking-[0.1em] text-muted uppercase" role="separator">
+      <span className="h-px flex-1 bg-line" />
       or
-      <span className="h-px flex-1 bg-gray-200" />
+      <span className="h-px flex-1 bg-line" />
     </div>
   )
 }

@@ -5,7 +5,10 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import DocumentsPage from '../src/pages/DocumentsPage'
 import { deleteResume, getResumes } from '../src/services/api'
 
-vi.mock('../src/services/api', () => ({ getResumes: vi.fn(), deleteResume: vi.fn() }))
+vi.mock('../src/services/api', async (importOriginal) => ({
+  activeResume: (await importOriginal<typeof import('../src/services/api')>()).activeResume,
+  getResumes: vi.fn(), deleteResume: vi.fn(),
+}))
 vi.mock('../src/context/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'owner' } } }) }))
 vi.mock('../src/components/ResumePdfPreview', () => ({ default: () => null }))
 

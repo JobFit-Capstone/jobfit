@@ -1,9 +1,12 @@
+import { ArrowLeft } from 'lucide-react'
 import ForYouJobs from '../components/ForYouJobs'
 import { useState } from 'react'
 import JobBrowser from '../components/JobBrowser'
+import Page from '../components/PageHeader'
 import SearchBar from '../components/SearchBar'
 import { JobBrowserSkeleton } from '../components/Skeleton'
 import { ErrorMessage } from '../components/StatusMessage'
+import { button } from '../components/ui'
 import { useSlowRequest } from '../hooks/useSlowRequest'
 import { searchJobs } from '../services/api'
 import type { JobSearchResponse } from '../types/api'
@@ -53,13 +56,23 @@ export default function JobsPage() {
     : null
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-2">
-        <h1 className="text-2xl font-semibold">Find jobs</h1>
-        <p className="text-gray-600">Search job titles, companies, or keywords.</p>
-      </header>
-
-      <SearchBar key={searchVersion} onSearch={(value) => void runSearch(value)} disabled={loading} />
+    <Page
+      eyebrow="Explore"
+      title="Job listings"
+      description="Search job titles, companies, or keywords."
+      actions={<SearchBar key={searchVersion} onSearch={(value) => void runSearch(value)} disabled={loading} />}
+    >
+      {!loading && (results || error) && (
+        <button type="button" className={`${button.link} text-sm`} onClick={() => {
+          setResults(null)
+          setError(null)
+          setQuery('')
+          setPage(1)
+          setSearchVersion((version) => version + 1)
+        }}>
+          <ArrowLeft size={16} aria-hidden /> Back to For You
+        </button>
+      )}
 
       {error && <ErrorMessage message={error} onRetry={() => void runSearch(query, page, page === 1)} />}
 
@@ -67,7 +80,7 @@ export default function JobsPage() {
 
       {!loading && results && (
         <section aria-live="polite" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-gray-600">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
             <p>{results.total} {results.total === 1 ? 'listing' : 'listings'} available for “{query}”</p>
             <p>
               {results.from_cache ? 'Showing cached and indexed results' : 'Showing indexed results'}
@@ -75,12 +88,12 @@ export default function JobsPage() {
           </div>
 
           {notice && (
-            <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <div role="status" className="rounded-[20px] bg-peach px-5 py-4 text-sm text-peach-deep">
               <p>{notice} {results.results.length > 0 ? 'Showing available listings below.' : 'There are no listings to display right now.'}</p>
               <button
                 type="button"
                 onClick={() => void runSearch(query)}
-                className="mt-2 font-medium underline"
+                className="mt-2 font-bold underline"
               >
                 Try again
               </button>
@@ -96,7 +109,7 @@ export default function JobsPage() {
               salary: job.salary_text,
             }))} />
           ) : !notice ? (
-            <p className="rounded-lg border border-gray-200 bg-white p-6 text-center text-gray-600">
+            <p className="rounded-3xl border-2 border-dashed border-line-strong bg-white p-10 text-center text-muted">
               No jobs found. Try a broader title or keyword.
             </p>
           ) : null}
@@ -107,16 +120,16 @@ export default function JobsPage() {
                 type="button"
                 disabled={page <= 1 || loading}
                 onClick={() => void runSearch(query, page - 1, false)}
-                className="rounded-md border border-gray-300 px-3 py-2 text-sm hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+                className={button.secondary}
               >
                 Previous
               </button>
-              <span className="text-sm text-gray-600">Page {page} of {pageCount}</span>
+              <span className="text-sm font-bold text-ink-2">Page {page} of {pageCount}</span>
               <button
                 type="button"
                 disabled={page >= pageCount || loading}
                 onClick={() => void runSearch(query, page + 1, false)}
-                className="rounded-md border border-gray-300 px-3 py-2 text-sm hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+                className={button.secondary}
               >
                 Next
               </button>
@@ -125,19 +138,7 @@ export default function JobsPage() {
         </section>
       )}
 
-      {!loading && (results || error) && (
-        <button type="button" className="text-sm font-medium underline" onClick={() => {
-          setResults(null)
-          setError(null)
-          setQuery('')
-          setPage(1)
-          setSearchVersion((version) => version + 1)
-        }}>
-          Back to For You
-        </button>
-      )}
-
       {!loading && !results && !error && <ForYouJobs />}
-    </div>
+    </Page>
   )
 }

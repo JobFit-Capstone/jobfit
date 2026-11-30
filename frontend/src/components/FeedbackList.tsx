@@ -3,9 +3,9 @@ import type { FeedbackItem } from '../types/api'
 const SEVERITIES: FeedbackItem['severity'][] = ['high', 'medium', 'low']
 
 const severityStyles: Record<FeedbackItem['severity'], string> = {
-  high: 'bg-red-100 text-red-800',
-  medium: 'bg-amber-100 text-amber-800',
-  low: 'bg-gray-100 text-gray-700',
+  high: 'bg-peach text-peach-ink',
+  medium: 'bg-butter text-butter-ink',
+  low: 'bg-chip text-ink-2',
 }
 
 const severityLabels: Record<FeedbackItem['severity'], string> = {
@@ -16,13 +16,13 @@ const severityLabels: Record<FeedbackItem['severity'], string> = {
 
 function FeedbackRow({ item }: { item: FeedbackItem }) {
   return (
-    <li className="flex gap-3 rounded-lg border border-gray-200 bg-white p-3">
+    <li className="flex gap-3 rounded-2xl border border-line bg-white p-4">
       <span
-        className={`h-fit shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold uppercase ${severityStyles[item.severity]}`}
+        className={`h-fit shrink-0 rounded-full px-2.5 py-0.5 text-xs font-extrabold uppercase ${severityStyles[item.severity]}`}
       >
         {item.severity}
       </span>
-      <p className="text-sm text-gray-800">{item.message}</p>
+      <p className="text-sm text-ink-2">{item.message}</p>
     </li>
   )
 }
@@ -34,7 +34,7 @@ interface FeedbackListProps {
 
 export default function FeedbackList({ items, groupBySeverity = false }: FeedbackListProps) {
   if (items.length === 0) {
-    return <p className="text-sm text-gray-500">No feedback. Nice work.</p>
+    return <p className="text-sm text-muted">No feedback. Nice work.</p>
   }
 
   if (!groupBySeverity) {
@@ -55,7 +55,7 @@ export default function FeedbackList({ items, groupBySeverity = false }: Feedbac
         if (group.length === 0) return null
         return (
           <section key={severity}>
-            <h3 className="mb-2 text-sm font-semibold text-gray-700">
+            <h3 className="mb-2 text-sm font-bold text-ink-2">
               {severityLabels[severity]} ({group.length})
             </h3>
             <ul className="space-y-2">

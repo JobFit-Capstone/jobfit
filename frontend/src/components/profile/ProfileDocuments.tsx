@@ -7,6 +7,7 @@ import { errorMessage } from "../../utils/validation";
 import { SectionRowsSkeleton } from "../Skeleton";
 import { ErrorMessage } from "../StatusMessage";
 import SectionCard from "../SectionCard";
+import { button } from "../ui";
 
 const PREVIEW_COUNT = 5;
 
@@ -51,18 +52,18 @@ export default function ProfileDocuments() {
       action={
         <Link
           to="/upload"
-          className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-100"
+          className={button.soft}
         >
-          <Upload size={14} aria-hidden /> Upload
+          <Upload size={16} aria-hidden /> Upload
         </Link>
       }
     >
       {loading && <SectionRowsSkeleton label="Loading documents…" variant="choice" />}
       {error && <ErrorMessage message={error} onRetry={retry} />}
       {data && items.length === 0 && (
-        <p className="text-sm text-gray-600">
+        <p className="text-sm text-muted">
           No resumes uploaded yet.{" "}
-          <Link to="/upload" className="underline">
+          <Link to="/upload" className="font-bold text-navy underline">
             Upload your first resume
           </Link>
         </p>
@@ -71,14 +72,14 @@ export default function ProfileDocuments() {
         <>
           <fieldset aria-busy={saving}>
             <legend className="sr-only">Active resume</legend>
-            <ul className="space-y-1.5">
+            <ul className="space-y-2">
               {visible.map((resume) => {
                 const active = resume.resume_id === activeId;
                 return (
                   <li key={resume.resume_id}>
                     <label
-                      className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gray-900 ${
-                        active ? "border-gray-900 bg-gray-50" : "border-gray-200 hover:bg-gray-50"
+                      className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border-2 px-3.5 py-2.5 motion-safe:transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-orange ${
+                        active ? "border-navy bg-gray-50" : "border-line hover:border-line-strong"
                       }`}
                     >
                       <input
@@ -87,16 +88,16 @@ export default function ProfileDocuments() {
                         value={resume.resume_id}
                         checked={active}
                         onChange={() => void choose(resume.resume_id)}
-                        className="size-4 shrink-0 accent-gray-900"
+                        className="size-[18px] shrink-0"
                       />
                       <span className="min-w-0 flex-1">
                         <span
-                          className="block truncate text-sm font-medium"
+                          className="block truncate text-sm font-bold"
                           title={resume.filename ?? undefined}
                         >
                           {resume.filename || "Resume"}
                         </span>
-                        <span className="block text-xs text-gray-500">
+                        <span className="block text-xs text-muted">
                           Uploaded{" "}
                           {new Date(resume.created_at).toLocaleDateString(undefined, {
                             dateStyle: "medium",
@@ -104,7 +105,7 @@ export default function ProfileDocuments() {
                         </span>
                       </span>
                       {active && (
-                        <span className="shrink-0 rounded-full bg-gray-900 px-2 py-0.5 text-xs font-medium text-white">
+                        <span className="shrink-0 rounded-full bg-orange px-2.5 py-0.5 text-xs font-extrabold text-navy">
                           Active
                         </span>
                       )}
@@ -114,9 +115,9 @@ export default function ProfileDocuments() {
               })}
             </ul>
           </fieldset>
-          {saving && <p role="status" className="mt-2 text-sm text-gray-600">Saving…</p>}
+          {saving && <p role="status" className="mt-2 text-sm text-muted">Saving…</p>}
           {failure && <div className="mt-3"><ErrorMessage message={failure} /></div>}
-          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium">
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm font-bold">
             {hidden > 0 && (
               <button type="button" onClick={() => setShowAll(true)} className="underline">
                 Show {hidden} more

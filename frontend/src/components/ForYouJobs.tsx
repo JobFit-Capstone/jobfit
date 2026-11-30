@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react'
+import { Sparkles, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApi } from '../hooks/useApi'
@@ -7,8 +7,15 @@ import { ApiError, getJobsForYou } from '../services/api'
 import JobBrowser from './JobBrowser'
 import { JobBrowserSkeleton } from './Skeleton'
 import { ErrorMessage } from './StatusMessage'
+import { button, filterChip, sectionTitle } from './ui'
 
 type Experience = 'any' | 'internship' | 'entry'
+
+const preferences: { value: Experience; label: string }[] = [
+  { value: 'any', label: 'Any level' },
+  { value: 'internship', label: 'Internships' },
+  { value: 'entry', label: 'Entry level' },
+]
 
 const titleSignals = {
   internship: /\b(intern|internship|co[- ]op)\b/i,
@@ -38,37 +45,45 @@ export default function ForYouJobs() {
   const resume = data?.resume
 
   return (
-    <section aria-labelledby="for-you-heading" className="space-y-4">
+    <section aria-labelledby="for-you-heading" className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 id="for-you-heading" className="flex items-center gap-2 text-xl font-semibold">
-            <Sparkles size={20} aria-hidden /> For You
+        <div className="space-y-1">
+          <h2 id="for-you-heading" className={`flex items-center gap-2 ${sectionTitle}`}>
+            <Sparkles size={20} className="text-sky-ink" aria-hidden /> For You
           </h2>
           {resume && (
-            <p className="text-sm text-gray-600">
-              Based on {resume.filename || 'your active resume'} · <Link to="/profile" aria-label="Change active resume" className="underline">Change</Link>
+            <p className="text-sm text-muted">
+              Based on {resume.filename || 'your active resume'} · <Link to="/profile" aria-label="Change active resume" className="font-bold text-navy underline">Change</Link>
             </p>
           )}
         </div>
         {jobs.length > 0 && (
-          <label className="flex items-center gap-2 text-sm">
-            Prefer
-            <select value={experience} onChange={(event) => setExperience(event.target.value as Experience)}
-              className="rounded-md border border-gray-300 bg-white px-2 py-1.5">
-              <option value="any">Any experience level</option>
-              <option value="internship">Internships</option>
-              <option value="entry">Entry level</option>
-            </select>
-          </label>
+          <div role="group" aria-label="Prefer" className="flex flex-wrap gap-2">
+            {preferences.map((option) => (
+              <button key={option.value} type="button" aria-pressed={experience === option.value}
+                onClick={() => setExperience(option.value)} className={filterChip(experience === option.value)}>
+                {option.label}
+              </button>
+            ))}
+          </div>
         )}
       </div>
 
       {loading && <JobBrowserSkeleton label="Finding jobs for you…" slow={slow} />}
       {error && <ErrorMessage message={error} onRetry={retry} />}
       {data && !resume && (
-        <p><Link to="/upload" className="underline">Upload a resume</Link> to see personalized jobs here.</p>
+        <div className="flex flex-wrap items-center gap-4 rounded-[20px] bg-peach px-5 py-4.5">
+          <span aria-hidden="true" className="flex size-11 -rotate-6 items-center justify-center rounded-xl bg-orange text-navy">
+            <Upload size={22} />
+          </span>
+          <div className="flex flex-[1_1_260px] flex-col gap-0.5">
+            <p className="text-base font-bold">Unlock your match scores</p>
+            <p className="text-sm text-peach-deep">Upload a resume and every listing gets a fit score plus the skills you’re missing.</p>
+          </div>
+          <Link to="/upload" className={button.primary}>Upload a resume</Link>
+        </div>
       )}
-      {resume && jobs.length === 0 && <p>No recommendations are available yet. You can search for jobs above.</p>}
+      {resume && jobs.length === 0 && <p className="text-muted">No recommendations are available yet. You can search for jobs above.</p>}
       {resume && ranked.length > 0 && (
         <JobBrowser resumeId={resume.resume_id} jobs={ranked.slice(0, 12).map((job) => ({
           id: job.job_id,
@@ -76,6 +91,7 @@ export default function ForYouJobs() {
           company: job.company,
           skills: job.matching_skills,
           salary: job.salary_text,
+          score: job.overall_score,
         }))} />
       )}
     </section>

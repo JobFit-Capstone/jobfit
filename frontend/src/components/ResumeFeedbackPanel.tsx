@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { button } from './ui'
 import type { ResumeFeedback, ResumeFinding } from '../types/api'
 import { mergedFeedback } from '../utils/analysisPresentation'
 
@@ -6,12 +7,12 @@ function Findings({ title, items }: { title: string; items: ResumeFinding[] }) {
   if (!items.length) return null
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+      <h3 className="text-sm font-extrabold tracking-[0.06em] text-muted uppercase">{title}</h3>
       <ul className="space-y-3">
         {items.map((item) => (
-          <li key={item.title} className="space-y-1 text-sm text-slate-700">
-            <p className="font-medium text-slate-900">{item.title}</p>
-            {item.evidence && <blockquote className="border-l-2 border-slate-200 pl-3">{item.evidence}</blockquote>}
+          <li key={item.title} className="space-y-1.5 rounded-2xl bg-gray-50 p-4 text-sm text-ink-2">
+            <p className="font-bold text-navy">{item.title}</p>
+            {item.evidence && <blockquote className="border-l-2 border-orange-soft pl-3">{item.evidence}</blockquote>}
             <p>{item.message}</p>
           </li>
         ))}
@@ -28,19 +29,19 @@ export default function ResumeFeedbackPanel({ feedback, editorUrl, collapsed = f
   const merged = mergedFeedback(feedback)
   if (!merged.strengths.length && !merged.improvements.length) return null
   const content = (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <Findings title="Strengths" items={merged.strengths} />
       <Findings title="Improvements to consider" items={merged.improvements} />
-      <Link to={editorUrl} className="inline-block text-sm font-medium text-indigo-700 hover:underline">Open resume editor</Link>
+      <Link to={editorUrl} className={button.soft}>Open resume editor</Link>
     </div>
   )
   if (collapsed) return (
-    <details className="rounded-xl border border-gray-200 bg-white p-5">
-      <summary className="cursor-pointer font-semibold text-slate-900">Resume feedback</summary>
+    <details className="rounded-[22px] border border-line bg-white p-6">
+      <summary className="font-bold text-navy">Resume feedback</summary>
       <div className="mt-4">{content}</div>
     </details>
   )
-  return <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
-    <h2 className="text-lg font-semibold">Resume feedback</h2>{content}
+  return <section className="space-y-4 rounded-[22px] border border-line bg-white p-6">
+    <h2 className="font-display text-[22px] font-extrabold">Resume feedback</h2>{content}
   </section>
 }

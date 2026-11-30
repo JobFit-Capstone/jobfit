@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { useSavedJobs } from '../context/useSavedJobs'
 import type { JobOut } from '../types/api'
 
-export default function SaveButton({ job }: { job: JobOut }) {
+// `compact` shows only the bookmark, for tight card footers.
+export default function SaveButton({ job, compact = false }: { job: JobOut; compact?: boolean }) {
   const { jobs, pending, toggle, error, retry } = useSavedJobs()
   const [failure, setFailure] = useState<string | null>(null)
   const saved = jobs?.some((item) => item.id === job.id) ?? false
@@ -18,8 +19,9 @@ export default function SaveButton({ job }: { job: JobOut }) {
     }
   }
 
-  if (error) return <button type="button" onClick={retry} className="text-sm underline">Retry loading saved jobs</button>
+  if (error) return <button type="button" onClick={retry} className="min-h-11 text-sm font-bold underline">Retry loading saved jobs</button>
 
+  const tone = saved ? 'border-orange-soft bg-peach text-peach-ink hover:bg-orange-soft' : 'border-line-strong bg-white text-navy hover:bg-gray-50'
   return (
     <div className="space-y-1">
       <button
@@ -28,13 +30,14 @@ export default function SaveButton({ job }: { job: JobOut }) {
         disabled={!jobs || busy}
         aria-pressed={saved}
         aria-label={`Save ${job.title}`}
-        className="inline-flex items-center gap-2 rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-100 disabled:opacity-60"
+        title={compact ? (saved ? 'Saved' : 'Save') : undefined}
+        className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-[1.5px] text-sm font-bold motion-safe:transition-colors disabled:opacity-60 ${compact ? 'size-11' : 'px-5'} ${tone}`}
       >
-        {busy ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> :
-          <Bookmark size={16} fill={saved ? 'currentColor' : 'none'} aria-hidden />}
-        {saved ? 'Saved' : 'Save'}
+        {busy ? <LoaderCircle size={18} className="animate-spin" aria-hidden /> :
+          <Bookmark size={18} fill={saved ? '#ff7900' : 'none'} aria-hidden />}
+        {!compact && (saved ? 'Saved' : 'Save')}
       </button>
-      {failure && <p role="alert" className="text-xs text-red-700">{failure}</p>}
+      {failure && <p role="alert" className="max-w-48 text-xs text-red-700">{failure}</p>}
     </div>
   )
 }

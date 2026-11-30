@@ -98,18 +98,20 @@ export default function SignupPage() {
   const footer = (
     <>
       Already have an account?{" "}
-      <Link to="/login" className="font-medium text-gray-900 underline">
+      <Link to="/login" className="font-bold text-navy underline">
         Log in
       </Link>
     </>
   );
 
+  const switchLink = { prompt: "Have an account?", to: "/login", label: "Log in" };
+
   if (confirmationSentTo) {
     return (
-      <AuthCard title="Check your email" footer={footer}>
-        <p className="text-sm text-gray-700">
+      <AuthCard title="Check your email" footer={footer} switchLink={switchLink}>
+        <p className="text-sm text-ink-2">
           We sent a confirmation link to{" "}
-          <span className="font-medium">{confirmationSentTo}</span>. Confirm
+          <span className="font-bold">{confirmationSentTo}</span>. Confirm
           your account, then log in.
         </p>
       </AuthCard>
@@ -117,7 +119,7 @@ export default function SignupPage() {
   }
 
   return (
-    <AuthCard title="Create your account" footer={footer}>
+    <AuthCard title="Create your account" footer={footer} switchLink={switchLink}>
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <FormField
           id="email"
@@ -153,7 +155,7 @@ export default function SignupPage() {
         {formError && (
           <p
             role="alert"
-            className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700"
+            className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
           >
             {formError}
           </p>
@@ -162,7 +164,7 @@ export default function SignupPage() {
         <button
           type="submit"
           disabled={pending || googlePending}
-          className="w-full rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-navy px-5 text-[15px] font-bold text-white hover:bg-navy-deep disabled:cursor-not-allowed disabled:opacity-60"
         >
           {pending ? "Creating account…" : "Sign up"}
         </button>

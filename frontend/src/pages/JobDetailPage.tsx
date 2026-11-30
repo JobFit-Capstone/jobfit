@@ -1,6 +1,8 @@
 import { ArrowLeft } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { JobPostingDetail } from '../components/JobBrowser'
+import { PageBody } from '../components/PageHeader'
+import { button } from '../components/ui'
 
 export default function JobDetailPage() {
   const { id } = useParams()
@@ -8,11 +10,13 @@ export default function JobDetailPage() {
 
   if (!id) return null
   return (
-    <div className="space-y-3">
-      <Link to="/jobs" className="inline-flex items-center gap-1 text-sm font-medium text-indigo-700 hover:underline">
+    <PageBody>
+      <div className="mx-auto max-w-4xl space-y-4">
+      <Link to="/jobs" className={`${button.link} text-sm`}>
         <ArrowLeft size={16} aria-hidden /> Browse jobs
       </Link>
       <JobPostingDetail key={id} id={id} resumeId={params.get('resume') ?? undefined} />
-    </div>
+      </div>
+    </PageBody>
   )
 }

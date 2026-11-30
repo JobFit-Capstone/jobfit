@@ -174,11 +174,11 @@ function ResumeEditor({ resumeId, opened, targetJob, initialPrompt }: {
               <h1 className="sr-only">Improve {opened.filename || 'resume'}</h1>
               <FilenameField value={editor.filename} disabled={editor.saving}
                 onChange={editor.setFilename} onCommit={editor.commitFilename} />
-              <p className="truncate pt-1 text-base text-muted" role="status">
-                Copy of {opened.filename || 'your resume'} · {editor.saving ? 'Saving…' : editor.dirty ? 'Unsaved changes' : 'No unsaved changes'}
-              </p>
             </div>
             <div className={headerActions}>
+              <p className="w-full text-sm text-muted" role="status">
+                Copy of {opened.filename || 'your resume'} · {editor.saving ? 'Saving…' : editor.dirty ? 'Unsaved changes' : 'No unsaved changes'}
+              </p>
               <div role="group" aria-label="View" className="inline-flex rounded-full bg-chip p-1 text-sm">
                 {(['preview', 'pdf'] as const).map((option) => (
                   <button key={option} type="button" aria-pressed={view === option} onClick={() => setView(option)}
@@ -304,8 +304,9 @@ function FilenameField({ value, disabled, onChange, onCommit }: {
   onCommit: () => void
 }) {
   const text = pageTitle
+  // -my-px cancels the field's 1px border, so the header is as tall as other pages'.
   return (
-    <div className="flex min-w-0 items-center">
+    <div className="-my-px flex min-w-0 items-center">
       <label htmlFor="resume-filename" className="sr-only">File name</label>
       <span className="inline-grid min-w-0 max-w-full">
         <span aria-hidden className={`invisible col-start-1 row-start-1 overflow-hidden whitespace-pre border border-transparent pl-1.5 pr-0.5 ${text}`}>

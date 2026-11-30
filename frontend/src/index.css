@@ -83,8 +83,18 @@
 }
 
 @layer base {
+  /* Always keep room for the scrollbar, so the centred header and page don't
+     shift sideways between short pages (no scrollbar) and long ones. */
   html {
     background-color: var(--color-surface);
+    overflow-y: scroll;
+  }
+
+  @supports (scrollbar-gutter: stable) {
+    html {
+      overflow-y: auto;
+      scrollbar-gutter: stable;
+    }
   }
 
   body {

@@ -1,11 +1,11 @@
-import { ArrowLeft, Sparkles } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import { useCallback } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import JobRequirements from '../components/JobRequirements'
 import { PageBody, PageHeader } from '../components/PageHeader'
 import ResumeFeedbackPanel from '../components/ResumeFeedbackPanel'
 import ScoreRing from '../components/ScoreRing'
-import { AnalysisSkeleton } from '../components/Skeleton'
+import { AnalysisSkeleton, PageHeaderSkeleton } from '../components/Skeleton'
 import { ErrorMessage } from '../components/StatusMessage'
 import { button, sectionTitle } from '../components/ui'
 import { useApi } from '../hooks/useApi'
@@ -18,17 +18,11 @@ export default function AnalysisDetailPage() {
   return <AnalysisDetail key={id} id={id ?? ''} />
 }
 
-const historyLink = (
-  <Link to="/history" className={`${button.link} min-h-0 text-sm`}>
-    <ArrowLeft size={16} aria-hidden /> Analysis history
-  </Link>
-)
-
 function AnalysisDetail({ id }: { id: string }) {
   const load = useCallback(() => getAnalysisDetail(id), [id])
   const { data, error, retry } = useApi(load)
   if (error) return <PageBody><ErrorMessage message={error} onRetry={retry} /></PageBody>
-  if (!data) return <PageBody className="mx-auto max-w-4xl"><AnalysisSkeleton label="Loading analysis…" /></PageBody>
+  if (!data) return <><PageHeaderSkeleton /><PageBody className="mx-auto max-w-4xl"><AnalysisSkeleton label="Loading analysis…" /></PageBody></>
   const rows = analysisEvidence(data)
   const actions = analysisActions(data, rows)
   const matched = new Set((data.matched_keywords ?? []).map((word) => word.toLowerCase()))
@@ -37,10 +31,8 @@ function AnalysisDetail({ id }: { id: string }) {
   return (
     <>
       <PageHeader
-        back={historyLink}
         eyebrow="Analysis report"
         title={data.title}
-        description={`${data.filename || 'Resume'} · ${new Date(data.created_at).toLocaleDateString(undefined, { dateStyle: 'medium' })}`}
         actions={(
           <Link to={`/documents/${data.resume_id}/edit`} className={button.primary}>
             <Sparkles size={18} aria-hidden /> Edit this resume
@@ -57,6 +49,9 @@ function AnalysisDetail({ id }: { id: string }) {
                 {data.overall_score.toLocaleString(undefined, { maximumFractionDigits: 2 })} / 100
               </p>
             </div>
+            <p className="text-sm font-bold text-white">
+              {data.filename || 'Resume'} · {new Date(data.created_at).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+            </p>
             <p className="text-sm text-on-navy">Based on text similarity, not a prediction of hiring outcome.</p>
           </div>
         </section>

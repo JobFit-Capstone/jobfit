@@ -191,11 +191,25 @@ export function AuthPageSkeleton({ label }: SkeletonProps) {
   )
 }
 
+// The white band at the top of a page, while the page loads.
+export function PageHeaderSkeleton() {
+  return (
+    <div className="border-b border-line bg-white">
+      <div className={`${container} space-y-2.5 pt-10 pb-9 sm:pt-14 sm:pb-12`}>
+        <Bone className="h-4 w-32" />
+        <Bone className="h-10 w-72 sm:h-14 sm:w-[26rem]" />
+      </div>
+    </div>
+  )
+}
+
 export function PageSkeleton({ label, slow }: SkeletonProps) {
   return (
-    <SkeletonStatus label={label} slow={slow} className="space-y-4">
-      <Bone className="h-8 w-48" />
-      <CardRows count={3} />
+    <SkeletonStatus label={label} slow={slow}>
+      <PageHeaderSkeleton />
+      <div className={`${container} space-y-4 pt-8 pb-16 sm:pt-10 sm:pb-24`}>
+        <CardRows count={3} />
+      </div>
     </SkeletonStatus>
   )
 }
@@ -257,11 +271,6 @@ export function SkillOverlapSkeleton({ label }: SkeletonProps) {
 export function AnalysisSkeleton({ label }: SkeletonProps) {
   return (
     <SkeletonStatus label={label} className="space-y-5">
-      <div className="space-y-2.5">
-        <Bone className="h-4 w-28" />
-        <Bone className="h-8 w-2/3" />
-        <Bone className="h-4 w-1/3" />
-      </div>
       <div className="space-y-3 rounded-[22px] bg-mist p-6">
         <div className="flex flex-wrap gap-5">
           <Bone className="h-7 w-40" />
@@ -342,7 +351,6 @@ export function EditorSkeleton({ label, slow }: SkeletonProps) {
             <div className="min-w-0 space-y-2.5">
               <Bone className="h-4 w-36" />
               <Bone className="h-10 w-72 sm:h-14 sm:w-[28rem]" />
-              <Bone className="h-4 w-56" />
             </div>
             <div className="flex flex-wrap gap-3">
               <Bone className="h-11 w-36 rounded-full" />

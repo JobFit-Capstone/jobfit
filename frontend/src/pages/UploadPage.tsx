@@ -112,7 +112,6 @@ export default function UploadPage() {
       <Page
         eyebrow="Upload complete"
         title="Resume parsed"
-        description={result.filename ?? file?.name}
         actions={<>
           <button
             type="button"
@@ -132,6 +131,9 @@ export default function UploadPage() {
           </Link>
         </>}
       >
+        <p className="flex items-center gap-2 text-base font-bold text-ink-2">
+          <FileText size={18} aria-hidden="true" />{result.filename ?? file?.name}
+        </p>
         {storingPdf && <p role="status" className="text-sm text-muted">Saving the original PDF…</p>}
         {pdfError && session && file && (
           <ErrorMessage
@@ -149,7 +151,6 @@ export default function UploadPage() {
     <Page
       eyebrow="Get started"
       title="Upload your resume"
-      description="Upload a PDF that fits within the 5 MiB upload limit."
       bodyClassName="mx-auto max-w-3xl space-y-6"
     >
 
@@ -169,6 +170,7 @@ export default function UploadPage() {
             <Upload size={30} />
           </span>
           <p className="font-display text-[22px] font-extrabold">Drag and drop your resume here</p>
+          <p className="text-sm text-muted">Upload a PDF that fits within the 5 MiB upload limit.</p>
           <p className="text-sm text-muted">or</p>
           <button
             type="button"

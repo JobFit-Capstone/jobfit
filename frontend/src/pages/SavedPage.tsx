@@ -16,7 +16,6 @@ export default function SavedPage() {
     <Page
       eyebrow="Your shortlist"
       title="Saved jobs"
-      description={jobs && jobs.length > 0 ? `${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'} saved` : undefined}
       actions={<Link to="/jobs" className={button.primary}><Search size={18} aria-hidden /> Find more jobs</Link>}
     >
       {loading && <JobCardListSkeleton label="Loading saved jobs…" slow={slow} />}

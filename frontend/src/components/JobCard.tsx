@@ -35,11 +35,33 @@ function jobFacts(job: JobOut) {
     job.department,
   ].filter((tag): tag is string => Boolean(tag))
   const location = [job.location, job.is_remote && 'Remote'].filter(Boolean).join(' · ')
-  const applyUrl = job.apply_url && /^https?:\/\//i.test(job.apply_url) ? job.apply_url : null
-  return { tags: [...new Set(tags)], location, posted: formatPostedDate(job.posted_at), applyUrl }
+  return { tags: [...new Set(tags)], location, posted: formatPostedDate(job.posted_at), applyUrl: applyLink(job) }
 }
 
-// `detail` is the header of a job posting; otherwise a card in the saved-jobs grid.
+// Company, location, and tags, under the job page's header.
+export function JobFacts({ job }: { job: JobOut }) {
+  const { tags, location, posted } = jobFacts(job)
+  return (
+    <section aria-label="Job details" className="flex flex-wrap items-center gap-4 rounded-3xl border border-line bg-white p-6">
+      <CompanyMark name={job.company_name} size="lg" />
+      <div className="min-w-0 flex-1 space-y-2">
+        <p className="font-bold">{[job.company_name || 'Company not listed', location].filter(Boolean).join(' · ')}</p>
+        {(tags.length > 0 || posted) && (
+          <div className="flex flex-wrap gap-1.5">
+            {tags.map((tag) => <span key={tag} className={chip.neutral}>{tag}</span>)}
+            {posted && <span className={chip.neutral}>{posted}</span>}
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function applyLink(job: JobOut) {
+  return job.apply_url && /^https?:\/\//i.test(job.apply_url) ? job.apply_url : null
+}
+
+// `detail` is the top of a posting beside the job list; otherwise a card in the saved-jobs grid.
 export default function JobCard({ job, detail = false }: { job: JobOut; detail?: boolean }) {
   const { tags, location, posted, applyUrl } = jobFacts(job)
   const company = job.company_name || 'Company not listed'

@@ -42,9 +42,6 @@ export default function DocumentsPage() {
     <Page
       eyebrow="Your backpack"
       title="Documents"
-      description={data && data.items.length > 0
-        ? `${data.items.length} ${data.items.length === 1 ? 'resume' : 'resumes'}`
-        : undefined}
       actions={<Link to="/upload" className={button.primary}><Upload size={18} aria-hidden /> Upload resume</Link>}
     >
       {loading && <CardListSkeleton label="Loading documents…" actions />}

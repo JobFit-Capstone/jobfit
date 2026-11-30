@@ -59,7 +59,6 @@ export default function JobsPage() {
     <Page
       eyebrow="Explore"
       title="Job listings"
-      description="Search job titles, companies, or keywords."
       actions={<SearchBar key={searchVersion} onSearch={(value) => void runSearch(value)} disabled={loading} />}
     >
       {!loading && (results || error) && (

@@ -12,27 +12,23 @@ export const headerActions = 'flex w-full flex-wrap items-center gap-3 sm:w-auto
 export const pageTitle = 'font-display text-4xl font-extrabold tracking-[-0.03em] sm:text-[56px] sm:leading-[1.05]'
 
 interface PageHeaderProps {
-  eyebrow?: string
+  eyebrow: string
   title: ReactNode
-  description?: ReactNode
   actions?: ReactNode
-  // A back link above the eyebrow.
-  back?: ReactNode
 }
 
-// The white band at the top of each page: eyebrow, big title, and actions.
-export function PageHeader({ eyebrow, title, description, actions, back }: PageHeaderProps) {
+// The white band at the top of every page: eyebrow, big title, and actions.
+// Every page uses the same shape; extra detail belongs in the page body.
+export function PageHeader({ eyebrow, title, actions }: PageHeaderProps) {
   return (
     <div className={headerBand}>
       <div className={headerInner}>
-        {back}
         <div className={headerRow}>
           <div className="min-w-0 space-y-1.5">
-            {eyebrow && <p className={eyebrowClass}>{eyebrow}</p>}
+            <p className={eyebrowClass}>{eyebrow}</p>
             <h1 className={`${pageTitle} break-words`}>
               {title}
             </h1>
-            {description && <div className="pt-1 text-base text-muted">{description}</div>}
           </div>
           {actions && <div className={headerActions}>{actions}</div>}
         </div>

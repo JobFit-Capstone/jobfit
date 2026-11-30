@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useMatch } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { SavedJobsProvider } from "../context/SavedJobsContext";
 import Logo from "./Logo";
-import { container, PageBody } from "./PageHeader";
+import { container } from "./PageHeader";
 import { ProfileDropdown } from "./ProfileDropdown";
 import SiteFooter from "./SiteFooter";
 import { EditorSkeleton, PageSkeleton } from "./Skeleton";
@@ -43,8 +43,8 @@ export default function Layout() {
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
-                  `inline-flex min-h-11 shrink-0 items-center rounded-full px-3.5 text-[15px] whitespace-nowrap motion-safe:transition-colors ${
-                    isActive ? "bg-mist font-bold text-navy" : "font-semibold text-ink-2 hover:bg-indigo-50"
+                  `inline-flex min-h-11 shrink-0 items-center rounded-full px-3.5 text-[15px] font-bold whitespace-nowrap motion-safe:transition-colors ${
+                    isActive ? "bg-mist text-navy" : "text-ink-2 hover:bg-indigo-50"
                   }`
                 }
               >
@@ -74,7 +74,7 @@ export default function Layout() {
           {/* Pages load on demand; suspending here keeps the header on screen. */}
           <Suspense fallback={fullScreen
             ? <EditorSkeleton label="Loading page…" />
-            : <PageBody><PageSkeleton label="Loading page…" /></PageBody>}>
+            : <PageSkeleton label="Loading page…" />}>
             <Outlet />
           </Suspense>
         </SavedJobsProvider>

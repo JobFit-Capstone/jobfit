@@ -48,7 +48,6 @@ export default function AnalyzePage() {
     <Page
       eyebrow="Match check"
       title="Analyze a job"
-      description="Compare a resume with a saved posting or a pasted job description."
     >
       {error && <ErrorMessage message={error} onRetry={retry} />}
       {!data && !error && <AnalyzeFormSkeleton label="Loading resumes…" />}

@@ -17,7 +17,7 @@ export default function SearchBar({ onSearch, disabled = false }: SearchBarProps
   return (
     <form onSubmit={handleSubmit} role="search" className="w-full sm:w-[440px]">
       <label htmlFor="job-search" className="sr-only">Search jobs</label>
-      <div className="flex h-[52px] items-center gap-2 rounded-full border border-line bg-white pr-1.5 pl-4 focus-within:border-navy focus-within:ring-2 focus-within:ring-navy/15">
+      <div className="flex h-11 items-center gap-2 rounded-full border border-line bg-white pr-1 pl-4 focus-within:border-navy focus-within:ring-2 focus-within:ring-navy/15">
         <Search className="size-[18px] shrink-0 text-muted" aria-hidden="true" />
         <input
           id="job-search"
@@ -43,7 +43,7 @@ export default function SearchBar({ onSearch, disabled = false }: SearchBarProps
         <button
           type="submit"
           disabled={disabled || query.trim().length < 2}
-          className="inline-flex h-10 items-center rounded-full bg-navy px-5 text-sm font-bold text-white hover:bg-navy-deep disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-9 items-center rounded-full bg-navy px-4 text-sm font-bold text-white hover:bg-navy-deep disabled:cursor-not-allowed disabled:opacity-50"
         >
           Search
         </button>

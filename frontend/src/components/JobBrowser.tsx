@@ -1,14 +1,16 @@
-import { ArrowUpRight, Banknote, Check, MapPin, Plus, Sparkles } from 'lucide-react'
+import { ArrowUpRight, Banknote, Check, ExternalLink, MapPin, Plus, Sparkles } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApi } from '../hooks/useApi'
 import { getJob, getJobSkillOverlap } from '../services/api'
 import type { JobDetail } from '../types/api'
 import CompanyMark from './CompanyMark'
-import JobCard from './JobCard'
+import JobCard, { JobFacts } from './JobCard'
+import { PageBody, PageHeader } from './PageHeader'
+import SaveButton from './SaveButton'
 import ScoreRing from './ScoreRing'
 import { clampScore, scoreBand } from './scoreBand'
-import { JobDetailSkeleton, SkillOverlapSkeleton } from './Skeleton'
+import { JobDetailSkeleton, PageHeaderSkeleton, SkillOverlapSkeleton } from './Skeleton'
 import { ErrorMessage } from './StatusMessage'
 import { button, chip } from './ui'
 
@@ -140,17 +142,23 @@ function ResumeSkillOverlap({ jobId, resumeId }: { jobId: string; resumeId?: str
   )
 }
 
-export function JobPostingDetail({ id, resumeId }: { id: string; resumeId?: string }) {
+// One posting: beside the job list, or as a whole page with the standard header.
+export function JobPostingDetail({ id, resumeId, page = false }: { id: string; resumeId?: string; page?: boolean }) {
   const load = useCallback(() => getJob(id), [id])
   const { data: job, error, retry } = useApi(load)
   const [view, setView] = useState<'summary' | 'full'>('summary')
 
-  if (error) return <ErrorMessage message={error} onRetry={retry} />
-  if (!job) return <JobDetailSkeleton label="Loading job…" />
+  if (error) {
+    const message = <ErrorMessage message={error} onRetry={retry} />
+    return page ? <PageBody>{message}</PageBody> : message
+  }
+  if (!job) {
+    const skeleton = <JobDetailSkeleton label="Loading job…" />
+    return page ? <><PageHeaderSkeleton /><PageBody className="mx-auto max-w-4xl">{skeleton}</PageBody></> : skeleton
+  }
 
-  return (
-    <div className="min-w-0 space-y-4 break-words">
-      <JobCard job={job} detail />
+  const sections = (
+    <>
       <ResumeSkillOverlap key={`${id}:${resumeId ?? ''}`} jobId={id} resumeId={resumeId} />
       <section className={`${panel} space-y-5`}>
         <h2 className={panelTitle}>About the job</h2>
@@ -173,7 +181,38 @@ export function JobPostingDetail({ id, resumeId }: { id: string; resumeId?: stri
           </a>
         )}
       </section>
-    </div>
+    </>
+  )
+
+  if (!page) {
+    return (
+      <div className="min-w-0 space-y-4 break-words">
+        <JobCard job={job} detail />
+        {sections}
+      </div>
+    )
+  }
+
+  const applyUrl = job.apply_url && /^https?:\/\//i.test(job.apply_url) ? job.apply_url : null
+  return (
+    <>
+      <PageHeader
+        eyebrow={job.company_name || 'Job posting'}
+        title={job.title}
+        actions={<>
+          {applyUrl && (
+            <a href={applyUrl} target="_blank" rel="noreferrer" className={button.primary}>
+              Apply <ExternalLink size={16} aria-hidden />
+            </a>
+          )}
+          <SaveButton job={job} />
+        </>}
+      />
+      <PageBody className="mx-auto max-w-4xl space-y-4 break-words">
+        <JobFacts job={job} />
+        {sections}
+      </PageBody>
+    </>
   )
 }
 

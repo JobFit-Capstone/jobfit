@@ -5,6 +5,15 @@ Users upload a PDF, browse or search job postings, compare a resume with a selec
 posting or a pasted job description, and optionally tailor a new resume version
 with Claude. Career-field selection is not implemented.
 
+## Live demo and user manual
+
+- **Live app:** https://jobfit-beta.vercel.app
+- **User manual video:** [JobFit-User-Manual.mov](https://github.com/JobFit-Capstone/jobfit/releases/download/v1.0.0/JobFit-User-Manual.mov)
+  (about 10 minutes; downloads as a .mov file). It walks through signing in, uploading
+  a resume, analyzing a job, browsing recommendations, and tailoring a resume with the
+  AI editor.
+- **Final submission release:** [v1.0.0](https://github.com/JobFit-Capstone/jobfit/releases/tag/v1.0.0)
+
 ## Implemented features
 
 - Supabase Auth registration, email/password login, and Google sign-in.

@@ -250,3 +250,8 @@ supabase/.branches/
 
 # Generated release logs and screenshots; keep tests and summaries in Git.
 docs/testing/evidence/
+
+# Videos are too large for Git (GitHub rejects files over 100 MB).
+# The user manual video is attached to the v1.0.0 GitHub Release instead.
+*.mov
+*.mp4
